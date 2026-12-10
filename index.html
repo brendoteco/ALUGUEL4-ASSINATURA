@@ -2658,7 +2658,7 @@
             <p id="guiaAssinaturaIntro" style="font-size:14px;line-height:1.6;margin:0 0 12px;">Seu teste grátis de <b>2 meses</b> começou. Guarde estes passos:</p>
             <div style="font-size:13.5px;line-height:1.8;">
                 <div><b>1. Adicionar inquilino:</b> toque em <b>Modo Administrador</b>, crie sua senha e toque em <b>Adicionar</b> para cadastrar seu primeiro inquilino.</div>
-                <div><b>2. Foto do quadro:</b> em <b>Configurar Utilidades</b>, toque em <b>Trocar foto</b> e envie a foto do quadro de energia e de água do seu prédio. Depois, no quadro do inquilino, toque em <b>Marcar minha caixa nesta foto</b>.</div>
+                <div><b>2. Foto do quadro:</b> em <b>Configurar Utilidades</b>, toque em <b>Trocar foto padrão</b> e envie a foto do quadro de energia e de água do seu prédio. Para trocar a foto de um só inquilino, use o botão no cartão dele. Depois, no quadro do inquilino, toque em <b>Marcar minha caixa nesta foto</b>.</div>
                 <div><b>3. Cobrança automática:</b> no cartão do inquilino, ligue a <b>Cobrança Automática</b> — quando atrasar, o app prepara a mensagem no WhatsApp.</div>
                 <div><b>4. Backup:</b> em <b>Backup de Dados → Exportar</b>, salve uma cópia dos seus dados sempre que quiser.</div>
                 <div><b>5. Assinatura:</b> teste grátis de <b>2 meses</b>. Depois, <b>R$ 50/mês</b> no Pix. Seu código aparece na tela de pagamento.</div>
@@ -3005,21 +3005,22 @@
             
             <div style="border-top: 1px solid #eee; margin-top: 16px; padding-top: 14px;">
                 <div style="font-weight: 700; margin-bottom: 10px;">📸 Fotos do quadro</div>
+                <p style="font-size:12px;color:#888;margin:0 0 10px;">A foto padrão vale para os inquilinos sem foto própria. Para trocar a foto de um inquilino, use o botão no cartão dele. Para colocar a mesma foto em todos de uma vez, use 'Aplicar a todos os inquilinos'.</p>
                 <div class="utility-input-group">
                     <label>⚡ Foto do quadro de energia</label>
-                    <div style="display:flex;gap:8px;">
-                        <button type="button" class="btn btn-secondary" onclick="document.getElementById('inputFotoEnergia').click()">Trocar foto</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" onclick="trocarFotoPadrao('energia')">Trocar foto padrão</button>
                         <button type="button" class="btn btn-secondary" onclick="restaurarFotoQuadro('energia')">Restaurar padrão</button>
+                        <button type="button" class="btn btn-secondary" onclick="aplicarFotoATodos('energia')">👥 Aplicar a todos os inquilinos</button>
                     </div>
-                    <input type="file" id="inputFotoEnergia" accept="image/*" style="display:none" onchange="trocarFotoQuadro('energia', this)">
                 </div>
                 <div class="utility-input-group">
                     <label>💧 Foto do quadro de água</label>
-                    <div style="display:flex;gap:8px;">
-                        <button type="button" class="btn btn-secondary" onclick="document.getElementById('inputFotoAgua').click()">Trocar foto</button>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary" onclick="trocarFotoPadrao('agua')">Trocar foto padrão</button>
                         <button type="button" class="btn btn-secondary" onclick="restaurarFotoQuadro('agua')">Restaurar padrão</button>
+                        <button type="button" class="btn btn-secondary" onclick="aplicarFotoATodos('agua')">👥 Aplicar a todos os inquilinos</button>
                     </div>
-                    <input type="file" id="inputFotoAgua" accept="image/*" style="display:none" onchange="trocarFotoQuadro('agua', this)">
                 </div>
                 <p style="font-size:12px;color:#888;margin:0;">Depois de trocar a foto, use o botão "Marcar minha caixa nesta foto" no quadro do inquilino para posicionar a caixa.</p>
             </div>
@@ -3096,6 +3097,8 @@
                     <div class="panel-quadro-section">
                         <div class="panel-quadro-title">⚡ Quadro de Energia</div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto do quadro. Cadastre o nº da casa de energia para localizar.</div>
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('energia', ${tenant.id})">📷 Trocar foto</button>` : ''}
+                        ${isAdmin && fotoPropriaInquilino('energia', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('energia', ${tenant.id})">✕ Remover foto</button>` : ''}
                         ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('energia', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                     </div>
                 `;
@@ -3104,7 +3107,7 @@
                 <div class="panel-quadro-section">
                     <div class="panel-quadro-title">⚡ Quadro de Energia — Casa ${box.casa}</div>
                     <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'energia', ${tenant.id})">
-                        <img src="${fotoEnergiaAtual()}" alt="Foto do quadro de energia">
+                        <img src="${fotoEnergiaAtual(tenant)}" alt="Foto do quadro de energia">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
                     </div>
                     <div class="panel-quadro-info">
@@ -3114,7 +3117,9 @@
                     <button class="panel-quadro-share-btn" onclick="shareQuadroWhatsApp(${tenant.id})">
                         📤 Compartilhar Quadro no WhatsApp
                     </button>
-                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('energia', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
+                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('energia', ${tenant.id})">📷 Trocar foto</button>` : ''}
+                    ${isAdmin && fotoPropriaInquilino('energia', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('energia', ${tenant.id})">✕ Remover foto</button>` : ''}
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('energia', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                 </div>
             `;
         }
@@ -3143,7 +3148,7 @@
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
-                const resp = await fetch(fotoEnergiaAtual());
+                const resp = await fetch(fotoEnergiaAtual(tenant));
                 const blob = await resp.blob();
                 const file = new File([blob], `quadro-energia-casa-${casa}.jpg`, { type: 'image/jpeg' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3154,7 +3159,7 @@
                 // segue para o fallback abaixo
             }
             // Fallback: abre a foto para o usuário salvar/enviar manualmente + abre o WhatsApp já com o texto pronto
-            window.open(fotoEnergiaAtual(), '_blank');
+            window.open(fotoEnergiaAtual(tenant), '_blank');
             window.open(waUrl, '_blank');
         }
 
@@ -3191,6 +3196,8 @@
                     <div class="panel-quadro-section panel-quadro-water">
                         <div class="panel-quadro-title">💧 Quadro de Água</div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto dos hidrômetros. Cadastre o nº da casa de energia ou a UC para localizar.</div>
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('agua', ${tenant.id})">📷 Trocar foto</button>` : ''}
+                        ${isAdmin && fotoPropriaInquilino('agua', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('agua', ${tenant.id})">✕ Remover foto</button>` : ''}
                         ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('agua', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                     </div>
                 `;
@@ -3199,7 +3206,7 @@
                 <div class="panel-quadro-section panel-quadro-water">
                     <div class="panel-quadro-title">💧 Quadro de Água — Casa ${box.casa}</div>
                     <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'agua', ${tenant.id})">
-                        <img src="${fotoAguaAtual()}" alt="Foto do quadro de água">
+                        <img src="${fotoAguaAtual(tenant)}" alt="Foto do quadro de água">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
                     </div>
                     <div class="panel-quadro-info">
@@ -3209,7 +3216,9 @@
                     <button class="panel-quadro-share-btn" onclick="shareWaterQuadroWhatsApp(${tenant.id})">
                         📤 Compartilhar Quadro de Água no WhatsApp
                     </button>
-                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('agua', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
+                    ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('agua', ${tenant.id})">📷 Trocar foto</button>` : ''}
+                    ${isAdmin && fotoPropriaInquilino('agua', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('agua', ${tenant.id})">✕ Remover foto</button>` : ''}
+                        ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="ativarMarcacaoQuadro('agua', ${tenant.id})">📍 Marcar minha caixa nesta foto</button>` : ''}
                 </div>
             `;
         }
@@ -3235,7 +3244,7 @@
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
-                const resp = await fetch(fotoAguaAtual());
+                const resp = await fetch(fotoAguaAtual(tenant));
                 const blob = await resp.blob();
                 const file = new File([blob], `quadro-agua-casa-${casaRef}.jpg`, { type: 'image/jpeg' });
                 if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -3245,17 +3254,66 @@
             } catch (e) {
                 // segue para o fallback abaixo
             }
-            window.open(fotoAguaAtual(), '_blank');
+            window.open(fotoAguaAtual(tenant), '_blank');
             window.open(waUrl, '_blank');
         }
 
         // ===== FOTOS DO QUADRO (trocáveis pelo usuário) =====
         // A foto guardada no aparelho vale; sem ela, vale a foto padrão embutida.
-        function fotoEnergiaAtual() {
-            try { return localStorage.getItem('aa_fotoEnergia') || ENERGY_PANEL_IMAGE; } catch (e) { return ENERGY_PANEL_IMAGE; }
+        // Foto por inquilino: { tenantId: { energia: dataURL|null, agua: dataURL|null } }
+        // Resolução: foto própria do inquilino > foto global do quadro > foto padrão embutida.
+        // Os dados ficam só no aparelho (sem nuvem para os inquilinos).
+        const FOTOS_INQUILINOS_KEY = 'aa_fotosInquilinos';
+        let fotosInquilinos = (() => { try { return JSON.parse(localStorage.getItem(FOTOS_INQUILINOS_KEY) || '{}'); } catch (e) { return {}; } })();
+        function salvarFotosInquilinos() {
+            try { localStorage.setItem(FOTOS_INQUILINOS_KEY, JSON.stringify(fotosInquilinos)); } catch (e) {}
         }
-        function fotoAguaAtual() {
-            try { return localStorage.getItem('aa_fotoAgua') || WATER_PANEL_IMAGE; } catch (e) { return WATER_PANEL_IMAGE; }
+        function fotoPropriaInquilino(tipo, tenantId) {
+            try {
+                const reg = fotosInquilinos && fotosInquilinos[tenantId];
+                return (reg && reg[tipo]) || null;
+            } catch (e) { return null; }
+        }
+        function fotoEnergiaAtual(tenant) {
+            try {
+                const id = tenant && (tenant.id !== undefined ? tenant.id : tenant);
+                const propria = (id !== undefined && id !== null) ? fotoPropriaInquilino('energia', id) : null;
+                if (propria) return propria;
+                return localStorage.getItem('aa_fotoEnergia') || ENERGY_PANEL_IMAGE;
+            } catch (e) { return ENERGY_PANEL_IMAGE; }
+        }
+        function fotoAguaAtual(tenant) {
+            try {
+                const id = tenant && (tenant.id !== undefined ? tenant.id : tenant);
+                const propria = (id !== undefined && id !== null) ? fotoPropriaInquilino('agua', id) : null;
+                if (propria) return propria;
+                return localStorage.getItem('aa_fotoAgua') || WATER_PANEL_IMAGE;
+            } catch (e) { return WATER_PANEL_IMAGE; }
+        }
+        let fotoAlvoPendente = null; // {tipo, tenantId} | {tipo, aplicarTodos:true} | null (null = foto padrão/global)
+        function trocarFotoInquilino(tipo, tenantId) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            fotoAlvoPendente = { tipo: tipo, tenantId: tenantId };
+            document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+        }
+        function trocarFotoPadrao(tipo) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            fotoAlvoPendente = null;
+            document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+        }
+        function aplicarFotoATodos(tipo) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            showConfirm('👥 Aplicar a todos', 'A foto escolhida vai valer para todos os inquilinos e apagar as fotos individuais deste quadro. Continuar?', function() {
+                fotoAlvoPendente = { tipo: tipo, aplicarTodos: true };
+                document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+            });
+        }
+        function removerFotoInquilino(tipo, tenantId) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            if (fotosInquilinos[tenantId]) { fotosInquilinos[tenantId][tipo] = null; }
+            salvarFotosInquilinos();
+            showNotification('success', 'Foto do quadro', 'Foto individual removida. O inquilino volta a mostrar a foto padrão.');
+            renderTenants();
         }
         function trocarFotoQuadro(tipo, input) {
             const file = input && input.files && input.files[0];
@@ -3271,9 +3329,25 @@
                     c.width = w; c.height = h;
                     c.getContext('2d').drawImage(img, 0, 0, w, h);
                     try {
-                        localStorage.setItem(tipo === 'agua' ? 'aa_fotoAgua' : 'aa_fotoEnergia', c.toDataURL('image/jpeg', 0.8));
-                        showNotification('success', 'Foto do quadro', 'Foto atualizada! Agora marque a caixa do inquilino na foto.');
-                        renderTenants();
+                        const dataUrl = c.toDataURL('image/jpeg', 0.8);
+                        const alvo = fotoAlvoPendente; fotoAlvoPendente = null;
+                        if (alvo && alvo.tenantId !== undefined && alvo.tenantId !== null && alvo.tipo === tipo) {
+                            if (!fotosInquilinos[alvo.tenantId]) fotosInquilinos[alvo.tenantId] = {};
+                            fotosInquilinos[alvo.tenantId][tipo] = dataUrl;
+                            salvarFotosInquilinos();
+                            showNotification('success', 'Foto do quadro', 'Foto atualizada para este inquilino! Agora marque a caixa dele na foto.');
+                            renderTenants();
+                        } else if (alvo && alvo.aplicarTodos && alvo.tipo === tipo) {
+                            localStorage.setItem(tipo === 'agua' ? 'aa_fotoAgua' : 'aa_fotoEnergia', dataUrl);
+                            Object.keys(fotosInquilinos || {}).forEach(function(id) { if (fotosInquilinos[id]) fotosInquilinos[id][tipo] = null; });
+                            salvarFotosInquilinos();
+                            showNotification('success', 'Foto do quadro', 'Foto aplicada a todos os inquilinos!');
+                            renderTenants();
+                        } else {
+                            localStorage.setItem(tipo === 'agua' ? 'aa_fotoAgua' : 'aa_fotoEnergia', dataUrl);
+                            showNotification('success', 'Foto do quadro', 'Foto atualizada! Agora marque a caixa do inquilino na foto.');
+                            renderTenants();
+                        }
                     } catch (err) { showNotification('error', 'Foto do quadro', 'Não foi possível salvar a foto neste aparelho.'); }
                 };
                 img.src = e.target.result;
@@ -3314,7 +3388,8 @@
                 renderTenants();
                 return;
             }
-            openQuadroZoom(tipo === 'agua' ? fotoAguaAtual() : fotoEnergiaAtual());
+            const tZoom = tenants.find(function(t) { return t.id === tenantId; });
+            openQuadroZoom(tipo === 'agua' ? fotoAguaAtual(tZoom) : fotoEnergiaAtual(tZoom));
         }
 
         // ===== BUSCA DE INQUILINOS (nome, casa ou UC de água/energia) =====
@@ -6672,6 +6747,7 @@
                 config: config,
                 monthlyHistory: monthlyHistory,
                 utilityConfig: utilityConfig,
+                fotosInquilinos: fotosInquilinos,
                 exportDate: new Date().toISOString(),
                 version: '4.0'
             };
@@ -6705,6 +6781,7 @@
                             if (data.config) config = {...config, ...data.config};
                             if (data.monthlyHistory) monthlyHistory = data.monthlyHistory;
                             if (data.utilityConfig) utilityConfig = {...utilityConfig, ...data.utilityConfig};
+                            if (data.fotosInquilinos && typeof data.fotosInquilinos === 'object') { fotosInquilinos = data.fotosInquilinos; salvarFotosInquilinos(); }
                             saveData();
                             updateUtilityDisplays();
                             renderTenants();
@@ -7133,6 +7210,9 @@
         </div>
     </div>
 
+    <!-- Upload de foto do quadro (fora dos modais, para o botão do cartão do inquilino funcionar) -->
+    <input type="file" id="inputFotoEnergia" accept="image/*" style="display:none" onchange="trocarFotoQuadro('energia', this)">
+    <input type="file" id="inputFotoAgua" accept="image/*" style="display:none" onchange="trocarFotoQuadro('agua', this)">
 </body>
 </html>
 
