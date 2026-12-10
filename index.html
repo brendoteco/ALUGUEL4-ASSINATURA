@@ -2416,7 +2416,7 @@
                 </button>
             </div>
             
-            <div class="credentials-box">
+            <div class="credentials-box" id="mainCredentialsBox" style="display: none;">
                 <div class="credentials-title">
                     🔐 Credenciais de Acesso (Clique para copiar)
                 </div>
@@ -2878,7 +2878,7 @@
                 💬 WhatsApp Saneago
             </button>
             
-            <div style="background: #f8f9fa; border-radius: 12px; padding: 15px; margin-top: 15px;">
+            <div id="waterModalCredentials" style="background: #f8f9fa; border-radius: 12px; padding: 15px; margin-top: 15px;">
                 <div style="font-weight: 700; color: var(--dark); margin-bottom: 10px; font-size: 0.9rem;">
                     🔐 Credenciais de Acesso:
                 </div>
@@ -2905,7 +2905,7 @@
                 </div>
             </div>
             
-            <div style="margin-top: 15px; padding: 12px; background: #e3f2fd; border-radius: 10px; border-left: 4px solid #00b4d8; font-size: 0.85rem; color: #1565c0;">
+            <div id="waterModalCredTip" style="margin-top: 15px; padding: 12px; background: #e3f2fd; border-radius: 10px; border-left: 4px solid #00b4d8; font-size: 0.85rem; color: #1565c0;">
                 <strong>💡 Dica:</strong> Clique nas credenciais acima para copiar automaticamente.
             </div>
         </div>
@@ -2927,7 +2927,7 @@
                 💬 WhatsApp Equatorial
             </button>
             
-            <div style="background: #fff8e1; border-radius: 12px; padding: 15px;">
+            <div id="energyModalCredentials" style="background: #fff8e1; border-radius: 12px; padding: 15px;">
                 <div style="font-weight: 700; color: var(--dark); margin-bottom: 10px; font-size: 0.9rem;">
                     🔐 Credenciais de Acesso:
                 </div>
@@ -2954,7 +2954,7 @@
                 </div>
             </div>
             
-            <div style="margin-top: 15px; padding: 12px; background: #fff3e0; border-radius: 10px; border-left: 4px solid #f39c12; font-size: 0.85rem; color: #e65100;">
+            <div id="energyModalCredTip" style="margin-top: 15px; padding: 12px; background: #fff3e0; border-radius: 10px; border-left: 4px solid #f39c12; font-size: 0.85rem; color: #e65100;">
                 <strong>💡 Dica:</strong> Clique nas credenciais acima para copiar automaticamente.
             </div>
         </div>
@@ -3825,6 +3825,7 @@
         }
         
         function copyCredential(type) {
+            if (!isAdmin) { requestAdminAccess(); return; }
             let value = '';
             let label = '';
             
@@ -3854,6 +3855,7 @@
         }
         
         function openUtilityConfigModal() {
+            if (!isAdmin) { requestAdminAccess(); return; }
             document.getElementById('configWaterLink').value = utilityConfig.waterLink;
             document.getElementById('configEnergyLink').value = utilityConfig.energyLink;
             document.getElementById('configCpf').value = utilityConfig.cpf;
@@ -3869,6 +3871,7 @@
         }
         
         function saveUtilityConfig() {
+            if (!isAdmin) { return; }
             utilityConfig.waterLink = document.getElementById('configWaterLink').value || DEFAULT_UTILITY_CONFIG.waterLink;
             utilityConfig.energyLink = document.getElementById('configEnergyLink').value || DEFAULT_UTILITY_CONFIG.energyLink;
             utilityConfig.cpf = document.getElementById('configCpf').value || DEFAULT_UTILITY_CONFIG.cpf;
@@ -3885,6 +3888,15 @@
             showNotification('success', 'Configurações Salvas!', 'Links e credenciais atualizados');
         }
         
+        // Credenciais das concessionarias so aparecem no modo admin
+        function updateCredentialVisibility() {
+            var disp = isAdmin ? '' : 'none';
+            ['mainCredentialsBox','waterModalCredentials','energyModalCredentials','tenantWaterModalCredentials','tenantEnergyModalCredentials','waterModalCredTip','energyModalCredTip','tenantWaterModalCredTip','tenantEnergyModalCredTip'].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (el) el.style.display = disp;
+            });
+        }
+
         function updateUtilityDisplays() {
             // Atualiza CPF formatado
             const cpfFormatted = utilityConfig.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
@@ -3910,6 +3922,7 @@
             if (lastAccount) {
                 document.getElementById('waterAccountNumber').value = lastAccount;
             }
+            updateCredentialVisibility();
         }
         
         // NOVAS FUNÇÕES PARA UTILIDADES INDIVIDUAIS POR INQUILINO
@@ -4007,6 +4020,7 @@
                 const el = document.getElementById(id);
                 if (el) el.textContent = tBirth;
             });
+            updateCredentialVisibility();
         }
         
         let currentTenantUtilityId = null;
@@ -6368,6 +6382,7 @@
             }
             
             renderTenants();
+            updateCredentialVisibility();
         }
         
         function openConfigModal() {
@@ -6981,7 +6996,7 @@
                 💾 Salvar Número da Conta
             </button>
             
-            <div style="background: #f8f9fa; border-radius: 12px; padding: 15px;">
+            <div id="tenantWaterModalCredentials" style="background: #f8f9fa; border-radius: 12px; padding: 15px;">
                 <div style="font-weight: 700; color: var(--dark); margin-bottom: 10px; font-size: 0.9rem;">
                     🔐 Credenciais de Acesso:
                 </div>
@@ -7008,7 +7023,7 @@
                 </div>
             </div>
             
-            <div style="margin-top: 15px; padding: 12px; background: #e3f2fd; border-radius: 10px; border-left: 4px solid #00b4d8; font-size: 0.85rem; color: #1565c0;">
+            <div id="tenantWaterModalCredTip" style="margin-top: 15px; padding: 12px; background: #e3f2fd; border-radius: 10px; border-left: 4px solid #00b4d8; font-size: 0.85rem; color: #1565c0;">
                 <strong>💡 Dica:</strong> Clique nas credenciais acima para copiar automaticamente.
             </div>
         </div>
@@ -7044,7 +7059,7 @@
                 💾 Salvar Número da Conta
             </button>
             
-            <div style="background: #fff8e1; border-radius: 12px; padding: 15px;">
+            <div id="tenantEnergyModalCredentials" style="background: #fff8e1; border-radius: 12px; padding: 15px;">
                 <div style="font-weight: 700; color: var(--dark); margin-bottom: 10px; font-size: 0.9rem;">
                     🔐 Credenciais de Acesso:
                 </div>
@@ -7071,7 +7086,7 @@
                 </div>
             </div>
             
-            <div style="margin-top: 15px; padding: 12px; background: #fff3e0; border-radius: 10px; border-left: 4px solid #f39c12; font-size: 0.85rem; color: #e65100;">
+            <div id="tenantEnergyModalCredTip" style="margin-top: 15px; padding: 12px; background: #fff3e0; border-radius: 10px; border-left: 4px solid #f39c12; font-size: 0.85rem; color: #e65100;">
                 <strong>💡 Dica:</strong> Clique nas credenciais acima para copiar automaticamente.
             </div>
         </div>
