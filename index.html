@@ -3078,6 +3078,7 @@
             if (!tenant) return null;
             const acc = (tenant.energyAccount || '').trim();
             const custom = mapaPainelCustom().energia || {};
+            if (custom['inquilino:' + tenant.id]) return custom['inquilino:' + tenant.id];
             if (acc && custom[acc]) return custom[acc];
             if (acc && ENERGY_PANEL_MAP[acc]) return ENERGY_PANEL_MAP[acc];
             const casa = (tenant.energyApartment || '').trim();
@@ -3096,6 +3097,9 @@
                 return `
                     <div class="panel-quadro-section">
                         <div class="panel-quadro-title">⚡ Quadro de Energia</div>
+                        <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'energia', ${tenant.id})">
+                            <img src="${fotoEnergiaAtual(tenant)}" alt="Foto do quadro de energia">
+                        </div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto do quadro. Cadastre o nº da casa de energia para localizar.</div>
                         ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('energia', ${tenant.id})">📷 Trocar foto</button>` : ''}
                         ${isAdmin && fotoPropriaInquilino('energia', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('energia', ${tenant.id})">✕ Remover foto</button>` : ''}
@@ -3105,7 +3109,7 @@
             }
             return `
                 <div class="panel-quadro-section">
-                    <div class="panel-quadro-title">⚡ Quadro de Energia — Casa ${box.casa}</div>
+                    <div class="panel-quadro-title">⚡ Quadro de Energia${box.casa ? ' — Casa ' + box.casa : ' — Caixa marcada'}</div>
                     <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'energia', ${tenant.id})">
                         <img src="${fotoEnergiaAtual(tenant)}" alt="Foto do quadro de energia">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
@@ -3175,6 +3179,7 @@
             if (!tenant) return null;
             const acc = (tenant.energyAccount || '').trim();
             const custom = mapaPainelCustom().agua || {};
+            if (custom['inquilino:' + tenant.id]) return custom['inquilino:' + tenant.id];
             if (acc && custom[acc]) return custom[acc];
             if (acc) {
                 const byUc = Object.values(WATER_PANEL_MAP).find(b => b.uc === acc);
@@ -3195,6 +3200,9 @@
                 return `
                     <div class="panel-quadro-section panel-quadro-water">
                         <div class="panel-quadro-title">💧 Quadro de Água</div>
+                        <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'agua', ${tenant.id})">
+                            <img src="${fotoAguaAtual(tenant)}" alt="Foto do quadro de água">
+                        </div>
                         <div class="panel-quadro-notfound">Este inquilino ainda não foi identificado na foto dos hidrômetros. Cadastre o nº da casa de energia ou a UC para localizar.</div>
                         ${isAdmin ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="trocarFotoInquilino('agua', ${tenant.id})">📷 Trocar foto</button>` : ''}
                         ${isAdmin && fotoPropriaInquilino('agua', tenant.id) ? `<button class="panel-quadro-share-btn" style="margin-top:8px;" onclick="removerFotoInquilino('agua', ${tenant.id})">✕ Remover foto</button>` : ''}
@@ -3204,7 +3212,7 @@
             }
             return `
                 <div class="panel-quadro-section panel-quadro-water">
-                    <div class="panel-quadro-title">💧 Quadro de Água — Casa ${box.casa}</div>
+                    <div class="panel-quadro-title">💧 Quadro de Água${box.casa ? ' — Casa ' + box.casa : ' — Caixa marcada'}</div>
                     <div class="panel-quadro-image-wrap" onclick="aoClicarFotoQuadro(event, 'agua', ${tenant.id})">
                         <img src="${fotoAguaAtual(tenant)}" alt="Foto do quadro de água">
                         <div class="panel-quadro-highlight" style="left:${box.left}%; top:${box.top}%; width:${box.w}%; height:${box.h}%; border-color:${box.color};"></div>
@@ -3376,12 +3384,13 @@
                 const x = Math.max(0, Math.min(100, ((event.clientX - r.left) / r.width) * 100));
                 const y = Math.max(0, Math.min(100, ((event.clientY - r.top) / r.height) * 100));
                 const tenant = tenants.find(function(t) { return t.id === tenantId; });
-                const casa = (tenant && tenant.energyApartment) || '';
+                const casa = ((tenant && tenant.energyApartment) || '').trim();
+                const accMarcacao = ((tenant && tenant.energyAccount) || '').trim();
                 const box = { left: +Math.max(0, Math.min(93, x - 3.5)).toFixed(2), top: +Math.max(0, Math.min(91, y - 4.5)).toFixed(2), w: 7, h: 9, color: '#e63946', colorName: 'Marcada por você', casa: casa };
                 let mapa = mapaPainelCustom();
                 if (!mapa.energia) mapa.energia = {};
                 if (!mapa.agua) mapa.agua = {};
-                mapa[tipo][(tenant && tenant.energyAccount) || ('casa:' + casa)] = box;
+                mapa[tipo][accMarcacao || (casa ? 'casa:' + casa : 'inquilino:' + tenantId)] = box;
                 try { localStorage.setItem('aa_painelMapa', JSON.stringify(mapa)); } catch (e) {}
                 marcacaoQuadroAtiva = null;
                 showNotification('success', 'Caixa marcada', 'Posição salva para este inquilino.');
