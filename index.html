@@ -462,6 +462,31 @@
             opacity: 0.8;
             margin-top: 5px;
         }
+        .summary-card.clicavel { cursor: pointer; }
+        .summary-card.clicavel:active { transform: scale(0.99); }
+        .summary-hint { font-size: 0.82rem; font-weight: 700; margin-top: 9px; opacity: 0.95; }
+        .receivable-modal { position: fixed; inset: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: flex-end; justify-content: center; z-index: 2000; backdrop-filter: blur(5px); }
+        .receivable-modal.show { display: flex; }
+        .receivable-modal .modal-content { max-width: 620px; }
+        .receivable-row { width: 100%; text-align: left; border: 1px solid #e5e7eb; background: #fff; border-radius: 14px; padding: 13px 14px; margin-bottom: 9px; cursor: pointer; font-family: inherit; }
+        .receivable-row:active { transform: scale(0.99); }
+        .receivable-row.devendo { border-left: 6px solid var(--danger); background: #fff5f5; }
+        .receivable-row.a-vencer { border-left: 6px solid #f39c12; background: #fffaf0; }
+        .receivable-main { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+        .receivable-name { font-weight: 800; color: var(--dark); font-size: 1rem; overflow-wrap: anywhere; }
+        .receivable-value { font-weight: 900; color: var(--primary); white-space: nowrap; font-size: 1.05rem; }
+        .receivable-badge { display: inline-block; margin-top: 5px; padding: 3px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 900; }
+        .receivable-badge.devendo { background: #fde8e8; color: #b91c1c; }
+        .receivable-badge.a-vencer { background: #fef3c7; color: #92400e; }
+        .receivable-meta { color: #64748b; font-size: 0.82rem; margin-top: 6px; line-height: 1.45; }
+        .receivable-footer { position: sticky; bottom: -25px; background: #fff; border-top: 2px solid var(--primary); padding: 14px 2px 4px; margin-top: 14px; }
+        .receivable-total-row { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 0.95rem; }
+        .receivable-total-row.grand { font-size: 1.12rem; font-weight: 900; color: var(--primary); }
+        .receivable-empty { text-align: center; padding: 28px 12px; color: #475569; font-weight: 700; }
+        .tenant-card.vacant { border: 3px dashed #94a3b8; background: #f8fafc; }
+        .vacant-banner { background: repeating-linear-gradient(45deg,#334155,#334155 14px,#475569 14px,#475569 28px); color: #fff; text-align: center; font-size: 1.25rem; font-weight: 900; letter-spacing: 1px; padding: 13px 8px; border-radius: 13px; margin-bottom: 14px; }
+        .status-vacant { background: #334155 !important; color: #fff !important; }
+        .tenant-card.highlight-card { outline: 4px solid var(--primary); outline-offset: 3px; }
         
         .admin-panel {
             background: rgba(255,255,255,0.1);
@@ -2452,10 +2477,11 @@
             </button>
         </div>
         
-        <div class="summary-card">
+        <div class="summary-card clicavel" id="totalReceivableCard" role="button" tabindex="0" title="Ver quem tem a receber e quem está devendo" onclick="openReceivableModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openReceivableModal();}">
             <div class="summary-title">💰 Total a Receber (com juros)</div>
             <div class="summary-amount" id="totalReceivable">R$ 0,00</div>
             <div class="summary-detail" id="summaryDetail">0 inquilinos • 0 atrasados</div>
+            <div class="summary-hint">👆 Toque para ver quem deve e quem tem a receber</div>
         </div>
         
         <button class="summary-btn" onclick="openSummaryModal()">
@@ -2486,6 +2512,10 @@
             <div class="stat-card" id="statCardLate" onclick="filterTenants('late')">
                 <div class="stat-number" id="lateCount" style="color: var(--danger);">0</div>
                 <div class="stat-label">Atrasados</div>
+            </div>
+            <div class="stat-card" id="statCardVacant" onclick="filterTenants('vacant')">
+                <div class="stat-number" id="vacantCount" style="color: #475569;">0</div>
+                <div class="stat-label">Casas vazias</div>
             </div>
         </div>
         
@@ -2578,6 +2608,19 @@
         </div>
     </div>
     
+    <div class="receivable-modal" id="receivableModal" onclick="if(event.target===this)closeReceivableModal()">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>💰 A receber e devendo</h3>
+                <button class="close-btn" onclick="closeReceivableModal()" aria-label="Fechar">✕</button>
+            </div>
+            <div id="receivableHoje" style="font-weight:700; margin:4px 0 12px;"></div>
+            <div id="receivableList"></div>
+            <div id="receivableFooter"></div>
+            <button class="btn btn-secondary" style="width:100%; margin-top:14px; padding:14px;" onclick="closeReceivableModal()">Fechar</button>
+        </div>
+    </div>
+
     <div class="summary-modal" id="summaryModal">
         <div class="modal-content">
             <div class="modal-header no-print">
@@ -4267,31 +4310,176 @@
             }
         }
         
+
+        function isCasaVazia(t) { return !!(t && t.casaVazia); }
+        function escapeHtmlAluguel(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, function(c) {
+                return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+            });
+        }
+        // Única fonte do cartão "Total a receber (com juros)" e do resumo ao clicar:
+        // mesmo calculateInterest dos cards, menos o já pago parcial. Pago e casa
+        // vazia (inquilino saiu) ficam fora enquanto marcados.
+        function getReceivableItems() {
+            return tenants
+                .filter(t => !isCasaVazia(t) && t.status !== 'paid')
+                .map(t => {
+                    const calc = calculateInterest(t);
+                    const jaPago = t.partialPaid || 0;
+                    const valor = Math.max(0, calc.total - jaPago);
+                    return { tenant: t, calc: calc, jaPago: jaPago, valor: valor, devendo: calc.days > 0 };
+                })
+                .filter(x => x.valor > 0.005)
+                .sort((a, b) => {
+                    if (a.devendo !== b.devendo) return a.devendo ? -1 : 1;
+                    if (a.devendo) return (b.calc.days - a.calc.days) || (b.valor - a.valor);
+                    return String(a.tenant.dueDate || '').localeCompare(String(b.tenant.dueDate || '')) || (b.valor - a.valor);
+                });
+        }
+        function openReceivableModal() {
+            renderReceivableModal();
+            document.getElementById('receivableModal').classList.add('show');
+        }
+        function closeReceivableModal() {
+            document.getElementById('receivableModal').classList.remove('show');
+        }
+        // Datas do resumo: dia da semana + data + contagem, sempre no fuso de
+        // Brasília e sem o erro de UTC (new Date('2026-12-18') é meia-noite UTC
+        // e no Brasil viraria o dia anterior).
+        const DIAS_SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+        function parseDataLocal(dateString) {
+            const m = String(dateString || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (!m) return null;
+            return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+        }
+        function hojeBrasilia() {
+            try {
+                const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+                const p = {};
+                partes.forEach(x => { p[x.type] = x.value; });
+                return new Date(Number(p.year), Number(p.month) - 1, Number(p.day));
+            } catch (e) {
+                const d = new Date(); d.setHours(0, 0, 0, 0); return d;
+            }
+        }
+        function formatarDiaSemanaData(d) {
+            if (!d) return '-';
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            return DIAS_SEMANA[d.getDay()] + ', ' + dd + '/' + mm + '/' + d.getFullYear();
+        }
+        function textoPrazoRecebivel(dueDateStr, hoje) {
+            const due = parseDataLocal(dueDateStr);
+            if (!due) return '';
+            const diff = Math.round((due - hoje) / 86400000);
+            if (diff === 0) return 'vence hoje, ' + formatarDiaSemanaData(due);
+            if (diff === 1) return 'vence amanhã, ' + formatarDiaSemanaData(due);
+            if (diff > 1) return 'faltam ' + diff + ' dias • vence ' + formatarDiaSemanaData(due);
+            const atraso = -diff;
+            return 'atrasado há ' + atraso + (atraso === 1 ? ' dia' : ' dias') + ' (venceu ' + formatarDiaSemanaData(due) + ')';
+        }
+        function renderReceivableModal() {
+            const list = document.getElementById('receivableList');
+            const footer = document.getElementById('receivableFooter');
+            if (!list || !footer) return;
+            const hoje = hojeBrasilia();
+            const hojeEl = document.getElementById('receivableHoje');
+            if (hojeEl) hojeEl.textContent = '📅 Hoje é ' + formatarDiaSemanaData(hoje);
+            const items = getReceivableItems();
+            const devendo = items.filter(x => x.devendo);
+            const aVencer = items.filter(x => !x.devendo);
+            const total = items.reduce((sum, x) => sum + x.valor, 0);
+            const totalDevendo = devendo.reduce((sum, x) => sum + x.valor, 0);
+            const totalAVencer = aVencer.reduce((sum, x) => sum + x.valor, 0);
+            if (!items.length) {
+                list.innerHTML = '<div class="receivable-empty">✅ Ninguém devendo e nada a receber no momento.</div>';
+            } else {
+                list.innerHTML = items.map(x => {
+                    const t = x.tenant, calc = x.calc;
+                    const base = calc.baseAmount || parseFloat(t.rent) || 0;
+                    const prazo = textoPrazoRecebivel(t.dueDate, hoje);
+                    const badge = x.devendo
+                        ? '<span class="receivable-badge devendo">🔴 DEVENDO • ' + escapeHtmlAluguel(prazo) + '</span>'
+                        : '<span class="receivable-badge a-vencer">🟡 ' + escapeHtmlAluguel(prazo.charAt(0).toUpperCase() + prazo.slice(1)) + '</span>';
+                    const detalhe = 'Aluguel: ' + formatMoney(base)
+                        + (calc.interest > 0.005 ? ' • Juros: ' + formatMoney(calc.interest) : '')
+                        + (calc.waived ? ' • Juros dispensados' : '')
+                        + (x.jaPago > 0 ? ' • Já pago: ' + formatMoney(x.jaPago) : '');
+                    return '<button type="button" class="receivable-row ' + (x.devendo ? 'devendo' : 'a-vencer') + '" onclick="goToTenantFromReceivable(' + t.id + ')">'
+                        + '<span class="receivable-main"><span><span class="receivable-name">' + escapeHtmlAluguel(t.name || 'Sem nome') + '</span><br>' + badge + '</span>'
+                        + '<span class="receivable-value">' + formatMoney(x.valor) + '</span></span>'
+                        + '<span class="receivable-meta">' + detalhe + '</span></button>';
+                }).join('');
+            }
+            footer.innerHTML = '<div class="receivable-footer">'
+                + '<div class="receivable-total-row"><span>🔴 Devendo (' + devendo.length + ')</span><strong>' + formatMoney(totalDevendo) + '</strong></div>'
+                + '<div class="receivable-total-row"><span>🟡 A vencer (' + aVencer.length + ')</span><strong>' + formatMoney(totalAVencer) + '</strong></div>'
+                + '<div class="receivable-total-row grand"><span>💰 Total a receber (com juros)</span><span>' + formatMoney(total) + '</span></div>'
+                + '</div>';
+        }
+        function goToTenantFromReceivable(id) {
+            closeReceivableModal();
+            searchTenants('');
+            filterTenants('all');
+            setTimeout(function() {
+                const card = document.querySelector('.tenant-card[data-tenant-id="' + id + '"]');
+                if (!card) return;
+                card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                card.classList.add('highlight-card');
+                setTimeout(function() { card.classList.remove('highlight-card'); }, 2200);
+            }, 80);
+        }
+        function confirmarCasaVazia(id) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            const tenant = tenants.find(t => t.id === id);
+            if (!tenant || isCasaVazia(tenant)) return;
+            showConfirm('🚪 Inquilino saiu / Casa vazia',
+                'Marcar <strong>' + escapeHtmlAluguel(tenant.name) + '</strong> como <strong>SAIU / CASA VAZIA</strong>?\n\nO nome, os dados e o histórico continuam iguais. Enquanto estiver marcado, sai das cobranças e do total a receber. Dá para desmarcar depois.',
+                function() {
+                    tenant.casaVazia = true;
+                    tenant.saiuEm = new Date().toISOString().slice(0, 10);
+                    saveData();
+                    renderTenants();
+                    checkAutoCharges();
+                    showNotification('success', 'Casa vazia', tenant.name + ' marcado como SAIU / CASA VAZIA');
+                });
+        }
+        function desmarcarCasaVazia(id) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            const tenant = tenants.find(t => t.id === id);
+            if (!tenant || !isCasaVazia(tenant)) return;
+            showConfirm('↩️ Voltar atrás',
+                'Desmarcar <strong>SAIU / CASA VAZIA</strong> de <strong>' + escapeHtmlAluguel(tenant.name) + '</strong>?\n\nEle volta para as cobranças e para o total a receber, com os mesmos dados de antes.',
+                function() {
+                    tenant.casaVazia = false;
+                    delete tenant.saiuEm;
+                    saveData();
+                    checkLatePayments();
+                    renderTenants();
+                    showNotification('success', 'Casa ocupada', tenant.name + ' voltou para as cobranças');
+                });
+        }
+
         function updateStats() {
-            const paid = tenants.filter(t => t.status === 'paid').length;
-            const pending = tenants.filter(t => t.status === 'pending').length;
-            const late = tenants.filter(t => t.status === 'late').length;
-            
+            const ocupados = tenants.filter(t => !isCasaVazia(t));
+            const paid = ocupados.filter(t => t.status === 'paid').length;
+            const pending = ocupados.filter(t => t.status === 'pending').length;
+            const late = ocupados.filter(t => t.status === 'late').length;
+            const vazias = tenants.length - ocupados.length;
+            const items = getReceivableItems();
+            const totalReceivable = items.reduce((sum, x) => sum + x.valor, 0);
+            const totalLate = items.filter(x => x.devendo).length;
+
             document.getElementById('totalTenants').textContent = tenants.length;
             document.getElementById('paidCount').textContent = paid;
             document.getElementById('pendingCount').textContent = pending;
             document.getElementById('lateCount').textContent = late;
+            const vacantEl = document.getElementById('vacantCount');
+            if (vacantEl) vacantEl.textContent = vazias;
             document.getElementById('currentCount').textContent = tenants.length;
-            
-            let totalReceivable = 0;
-            let totalLate = 0;
-            
-            tenants.forEach(t => {
-                const calc = calculateInterest(t);
-                if (t.status !== 'paid') {
-                    totalReceivable += Math.max(0, calc.total - (t.partialPaid || 0));
-                    if (calc.days > 0) totalLate++;
-                }
-            });
-            
-            document.getElementById('totalReceivable').textContent = `R$ ${totalReceivable.toFixed(2)}`;
-            document.getElementById('summaryDetail').textContent = 
-                `${tenants.length - paid} a receber • ${totalLate} atrasados`;
+            document.getElementById('totalReceivable').textContent = 'R$ ' + totalReceivable.toFixed(2);
+            document.getElementById('summaryDetail').textContent =
+                items.length + ' a receber • ' + totalLate + ' atrasados' + (vazias ? ' • ' + vazias + ' casa(s) vazia(s)' : '');
             
             const lateAlert = document.getElementById('lateAlert');
             if (late > 0) {
@@ -4302,6 +4490,7 @@
 
             renderLateDetails();
             renderUpcomingDueDetails();
+            if (document.getElementById('receivableModal')?.classList.contains('show')) renderReceivableModal();
         }
 
         // ===== PAINEL DETALHADO DE INQUILINOS ATRASADOS =====
@@ -4312,7 +4501,7 @@
             if (!panel || !list || !countEl) return;
 
             const lateTenants = tenants
-                .filter(t => t.status !== 'paid')
+                .filter(t => !isCasaVazia(t) && t.status !== 'paid')
                 .map(t => ({ tenant: t, calc: calculateInterest(t) }))
                 .filter(x => x.calc.days > 0)
                 .sort((a, b) => b.calc.days - a.calc.days);
@@ -4418,6 +4607,7 @@
         function toggleAutoCharge(tenantId) {
             const tenant = tenants.find(t => t.id === tenantId);
             if (!tenant) return;
+            if (isCasaVazia(tenant)) return;
 
             tenant.autoCharge = !tenant.autoCharge;
             if (tenant.autoCharge) {
@@ -4513,6 +4703,7 @@
         function cobrarWhatsApp(tenantId, silent, comJuros = true) {
             const tenant = tenants.find(t => t.id === tenantId);
             if (!tenant) return;
+            if (isCasaVazia(tenant)) { showNotification('warning', 'Casa vazia', tenant.name + ' já saiu — cobrança desligada enquanto estiver marcado.'); return; }
 
             const calc = calculateInterest(tenant);
             const message = buildCobrancaMessage(tenant, calc, comJuros);
@@ -4548,6 +4739,7 @@
         function abrirEscolhaCobranca(tenantId) {
             const tenant = tenants.find(t => t.id === tenantId);
             if (!tenant) return;
+            if (isCasaVazia(tenant)) { showNotification('warning', 'Casa vazia', tenant.name + ' já saiu — cobrança desligada enquanto estiver marcado.'); return; }
 
             const calc = calculateInterest(tenant);
             // Se ainda não está atrasado, não há juros para escolher: manda lembrete direto
@@ -4875,7 +5067,7 @@
             const resendDays = config.resendDays || 5;
 
             pendingAutoSendIds = tenants.filter(t => {
-                if (t.status === 'paid' || !t.autoCharge) return false;
+                if (isCasaVazia(t) || t.status === 'paid' || !t.autoCharge) return false;
                 const calc = calculateInterest(t);
                 if (calc.days <= 0) return false;
 
@@ -4950,6 +5142,7 @@
             let hasLate = false;
             
             tenants.forEach(tenant => {
+                if (isCasaVazia(tenant)) return; // saiu: não muda status nem gera cobrança
                 // Passa automaticamente de "pago" para "pendente" a partir de 5 dias antes do vencimento
                 if (tenant.status === 'paid') {
                     const rawDiff = getRawDueDiffDays(tenant.dueDate); // positivo = passou do vencimento, negativo = faltam dias
@@ -4996,14 +5189,15 @@
         function filterTenants(status) {
             tenantStatusFilter = status;
 
-            document.querySelectorAll('#statCardAll, #statCardPaid, #statCardPending, #statCardLate')
+            document.querySelectorAll('#statCardAll, #statCardPaid, #statCardPending, #statCardLate, #statCardVacant')
                 .forEach(el => el.classList.remove('active-filter'));
 
             const cardIdMap = {
                 all: 'statCardAll',
                 paid: 'statCardPaid',
                 pending: 'statCardPending',
-                late: 'statCardLate'
+                late: 'statCardLate',
+                vacant: 'statCardVacant'
             };
             const activeCard = document.getElementById(cardIdMap[status]);
             if (activeCard) activeCard.classList.add('active-filter');
@@ -5029,7 +5223,9 @@
 
             const statusFiltered = tenantStatusFilter === 'all'
                 ? tenants
-                : tenants.filter(t => t.status === tenantStatusFilter);
+                : tenantStatusFilter === 'vacant'
+                    ? tenants.filter(t => isCasaVazia(t))
+                    : tenants.filter(t => !isCasaVazia(t) && t.status === tenantStatusFilter);
 
             const filteredTenants = statusFiltered.filter(tenantMatchesSearch);
 
@@ -5037,7 +5233,8 @@
                 const filterLabel = {
                     paid: 'pago',
                     pending: 'pendente',
-                    late: 'atrasado'
+                    late: 'atrasado',
+                    vacant: 'de casa vazia'
                 }[tenantStatusFilter] || '';
                 const msg = tenantSearchQuery
                     ? `Nenhum inquilino encontrado para "${tenantSearchQuery}"`
@@ -5058,10 +5255,11 @@
                 // Se o locador optou por cobrar sem juros (dispensou a multa), considera só o valor base
                 const totalConsiderado = calc.total;
                 const card = document.createElement('div');
-                card.className = `tenant-card ${tenant.status}`;
-                
-                const statusClass = `status-${tenant.status}`;
-                const statusText = {
+                card.className = `tenant-card ${isCasaVazia(tenant) ? 'vacant' : tenant.status}`;
+                card.dataset.tenantId = tenant.id;
+
+                const statusClass = isCasaVazia(tenant) ? 'status-vacant' : `status-${tenant.status}`;
+                const statusText = isCasaVazia(tenant) ? 'SAIU / CASA VAZIA' : {
                     'paid': 'Pago',
                     'pending': 'Pendente',
                     'late': 'Atrasado'
@@ -5078,7 +5276,7 @@
 
                 let interestHTML = '';
                 let dayValueHTML = '';
-                if (calc.days > 0 && tenant.status !== 'paid') {
+                if (!isCasaVazia(tenant) && calc.days > 0 && tenant.status !== 'paid') {
                     interestHTML = `
                         <div class="interest-calculation">
                             <div class="interest-title">⚠️ JUROS DE ATRASO</div>
@@ -5167,7 +5365,7 @@
                             </div>
                         </div>
                     `;
-                } else {
+                } else if (!isCasaVazia(tenant)) {
                     dayValueHTML = buildDayValueBoxHTML(tenant);
                 }
                 
@@ -5228,8 +5426,9 @@
                 card.innerHTML = `
                     <button class="delete-btn ${isAdmin ? 'show' : ''}" onclick="confirmDeleteTenant(${tenant.id})" title="Remover inquilino">×</button>
                     <div class="apartment-number">${tenant.id}</div>
+                    ${isCasaVazia(tenant) ? '<div class="vacant-banner">🏠 SAIU / CASA VAZIA</div>' : ''}
                     <div class="tenant-header">
-                        <div class="tenant-name">${tenant.name}</div>
+                        <div class="tenant-name">${tenant.name}${isCasaVazia(tenant) ? ' <span class="status-badge status-vacant">SAIU / CASA VAZIA</span>' : ''}</div>
                         <span class="status-badge ${statusClass}">${statusText}</span>
                     </div>
                     <div class="tenant-info">
@@ -5241,7 +5440,12 @@
                             <span class="info-label">Vencimento:</span>
                             <span class="info-value">${formatDate(tenant.dueDate)}</span>
                         </div>
-                        ${tenant.status === 'paid' ? `
+                        ${isCasaVazia(tenant) ? `
+                        <div class="info-row">
+                            <span class="info-label">Situação:</span>
+                            <span class="info-value" style="color:#475569;font-weight:900;">SAIU / CASA VAZIA${tenant.saiuEm ? ' em ' + formatDate(tenant.saiuEm) : ''}</span>
+                        </div>
+                        ` : tenant.status === 'paid' ? `
                         <div class="info-row">
                             <span class="info-label">Pago em:</span>
                             <span class="info-value" style="color: var(--success);">${tenant.paidDate ? formatDate(tenant.paidDate) : '-'}</span>
@@ -5279,6 +5483,16 @@
                     ${dayValueHTML}
                     ${utilitySectionHTML}
                     <div class="tenant-actions">
+                        ${isCasaVazia(tenant) ? `
+                        <button class="btn btn-primary btn-small" onclick="desmarcarCasaVazia(${tenant.id})" ${!isAdmin ? 'disabled style="opacity:0.5"' : ''}>
+                            ↩️ Desmarcar / Voltar
+                        </button>
+                        <button class="btn btn-secondary btn-small" onclick="toggleEdit(${tenant.id})" ${!isAdmin ? 'disabled style="opacity:0.5"' : ''}>
+                            ✏️ Editar
+                        </button>
+                        <button class="btn btn-info btn-small" onclick="openHistoryModal(${tenant.id})">
+                            📊 Histórico
+                        </button>` : `
                         <button class="btn btn-primary btn-small" onclick="abrirModalPagamento(${tenant.id})" ${!isAdmin ? 'disabled style="opacity:0.5"' : ''}>
                             ✓ Pago
                         </button>
@@ -5291,14 +5505,18 @@
                         <button class="btn btn-info btn-small" onclick="openHistoryModal(${tenant.id})">
                             📊 Histórico
                         </button>
+                        <button class="btn btn-danger btn-small" onclick="confirmarCasaVazia(${tenant.id})" ${!isAdmin ? 'disabled style="opacity:0.5"' : ''}>
+                            🚪 Inquilino saiu / Casa vazia
+                        </button>`}
                     </div>
-                    ${tenant.status !== 'paid' && calc.days > 0 ? `
+                    ${!isCasaVazia(tenant) && tenant.status !== 'paid' && calc.days > 0 ? `
                     <div class="auto-toggle-row">
                         <span class="auto-toggle-label">🔁 Cobrança automática</span>
                         <div class="toggle-switch-sm ${tenant.autoCharge ? 'active' : ''}" onclick="toggleAutoCharge(${tenant.id})"></div>
                     </div>
                     ${tenant.autoCharge ? `<div class="auto-next-send">${getNextAutoSendInfo(tenant)}</div>` : ''}
                     ` : ''}
+                    ${!isCasaVazia(tenant) ? `
                     <div style="display:flex; gap:8px; margin-top:2px;">
                         <button class="btn-cobrar-card" style="flex:1;" onclick="abrirEscolhaCobranca(${tenant.id})">
                             💬 Cobrar no WhatsApp
@@ -5306,7 +5524,7 @@
                         <button class="btn-cobrar-card" style="width:48px; flex:none; background: linear-gradient(135deg, #6366f1, #4f46e5);" onclick="ligarInquilino(${tenant.id})" title="Ligar">
                             📞
                         </button>
-                    </div>
+                    </div>` : ''}
                     <div class="edit-form" id="editForm${tenant.id}">
                         <input type="text" id="name${tenant.id}" value="${tenant.name}" placeholder="Nome completo">
                         <input type="number" id="rent${tenant.id}" value="${tenant.rent}" placeholder="Valor aluguel (R$)" step="0.01">
@@ -5369,7 +5587,8 @@
             const colors = {
                 'paid': '#2ed573',
                 'pending': '#ffa502',
-                'late': '#ff4757'
+                'late': '#ff4757',
+                'vacant': '#475569'
             };
             return colors[status];
         }
@@ -5386,7 +5605,7 @@
         
         // ===== RESUMO COMPLETO / RELATÓRIO PARA IMPRESSÃO E PDF =====
         function getStatusLabel(status) {
-            const labels = { paid: 'Pago', pending: 'Pendente', late: 'Atrasado' };
+            const labels = { paid: 'Pago', pending: 'Pendente', late: 'Atrasado', vacant: 'SAIU / CASA VAZIA' };
             return labels[status] || status;
         }
         
@@ -5408,10 +5627,10 @@
             const now = new Date();
             const generatedAt = now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
             
-            const totalRent = tenants.reduce((sum, t) => sum + (t.rent || 0), 0);
-            const falta = t => t.status === 'paid' ? (t.totalAmount || t.rent || 0) : Math.max(0, (t.totalAmount || t.rent || 0) - (t.partialPaid || 0));
+            const totalRent = tenants.filter(t => !isCasaVazia(t)).reduce((sum, t) => sum + (t.rent || 0), 0);
+            const falta = t => isCasaVazia(t) || t.status === 'paid' ? 0 : Math.max(0, calculateInterest(t).total - (t.partialPaid || 0));
             const totalReceive = tenants.reduce((sum, t) => sum + falta(t), 0);
-            const lateCount = tenants.filter(t => t.status === 'late').length;
+            const lateCount = tenants.filter(t => !isCasaVazia(t) && t.status === 'late').length;
 
             // No mês atual: quanto já entrou, quanto falta e quanto era esperado
             const mesAtual = getCurrentMonthKey();
@@ -5428,13 +5647,13 @@
                 rows += `
                     <tr>
                         <td>${t.id}</td>
-                        <td>${t.name || '-'}</td>
+                        <td>${t.name || '-'}${isCasaVazia(t) ? ' <strong>SAIU / CASA VAZIA</strong>' : ''}</td>
                         <td>${t.waterApartment || t.energyApartment || '-'}</td>
                         <td>${formatMoney(t.rent)}</td>
                         <td>${config.dueDay || '-'}</td>
                         <td>${formatDate(t.dueDate)}</td>
                         <td>${formatDate(t.paidDate)}</td>
-                        <td><span class="st-badge st-${t.status}">${getStatusLabel(t.status)}</span></td>
+                        <td><span class="st-badge st-${isCasaVazia(t) ? 'vacant' : t.status}">${getStatusLabel(isCasaVazia(t) ? 'vacant' : t.status)}</span></td>
                         <td>${t.waterAccount || '-'}${t.waterApartment ? ' (Apto ' + t.waterApartment + ')' : ''}</td>
                         <td>${t.energyAccount || '-'}${t.energyApartment ? ' (Apto ' + t.energyApartment + ')' : ''}</td>
                         <td>${t.phone || '-'}</td>
@@ -5945,6 +6164,7 @@
             }
             const tenant = tenants.find(t => t.id === id);
             if (!tenant) return;
+            if (isCasaVazia(tenant)) { showNotification('warning', 'Casa vazia', tenant.name + ' já saiu — desmarque para voltar a cobrar.'); return; }
 
             const calc = calculateInterest(tenant);
             const jaPago = tenant.partialPaid || 0;
@@ -6548,6 +6768,7 @@
         function lembrarWhatsApp(tenantId) {
             const tenant = tenants.find(t => t.id === tenantId);
             if (!tenant) return;
+            if (isCasaVazia(tenant)) { showNotification('warning', 'Casa vazia', tenant.name + ' já saiu — cobrança desligada enquanto estiver marcado.'); return; }
 
             const daysLeft = daysUntilDue(tenant);
             const message = buildReminderMessage(tenant, daysLeft);
@@ -6576,7 +6797,7 @@
             const reminderDays = config.reminderDaysBefore || 3;
 
             const upcoming = tenants
-                .filter(t => t.status === 'pending')
+                .filter(t => !isCasaVazia(t) && t.status === 'pending')
                 .map(t => ({ tenant: t, daysLeft: daysUntilDue(t) }))
                 .filter(x => x.daysLeft >= 0 && x.daysLeft <= reminderDays)
                 .sort((a, b) => a.daysLeft - b.daysLeft);
@@ -6686,6 +6907,7 @@
             const todayStr = today.toISOString().split('T')[0];
             
             tenants.forEach(t => {
+                if (isCasaVazia(t)) return;
                 const calc = calculateInterest(t);
                 const monthsOwed = calc.monthsOwed || 1;
                 
@@ -6719,6 +6941,7 @@
         
         function markAllPending() {
             tenants.forEach(t => {
+                if (isCasaVazia(t)) return;
                 t.status = 'pending';
                 t.paidDate = null;
                 const calc = calculateInterest(t);
@@ -6738,9 +6961,9 @@
             let message = `*${tenant.name}* - Apt ${tenant.id}\n`;
             message += `Aluguel: R$ ${parseFloat(tenant.rent).toFixed(2)}\n`;
             message += `Vencimento: ${formatDate(tenant.dueDate)}\n`;
-            message += `Status: ${tenant.status.toUpperCase()}\n`;
+            message += `Status: ${isCasaVazia(tenant) ? 'SAIU / CASA VAZIA' : tenant.status.toUpperCase()}\n`;
             
-            if (calc.days > 0 && tenant.status !== 'paid') {
+            if (!isCasaVazia(tenant) && calc.days > 0 && tenant.status !== 'paid') {
                 message += `\n⚠️ *ATRASADO ${calc.days} DIA(S)*\n`;
                 message += `Juros (${config.dailyRate}% ao dia): R$ ${calc.interest.toFixed(2)}\n`;
                 message += `*TOTAL: R$ ${calc.total.toFixed(2)}*`;
