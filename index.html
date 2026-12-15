@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-15-faturas-casa -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-15-aviso-contas-prontas -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -4134,9 +4134,15 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             // Se a casa aberta no modal tem número digitado ainda não salvo,
             // é esse que a pessoa quer copiar/pedir agora.
             if (tenant.id === currentTenantUtilityId) {
-                var campo = document.getElementById(tipo === 'agua' ? 'tenantWaterAccount' : 'tenantEnergyAccount');
-                var digitada = campo ? String(campo.value || '').trim() : '';
-                if (digitada) return digitada;
+                // Só vale o digitado com o modal DESTA utilidade aberto: campo de
+                // modal fechado pode guardar a conta de outra casa (ex.: aviso
+                // verde clicado no card) — aí vale a conta salva do inquilino.
+                var modalConta = document.getElementById(tipo === 'agua' ? 'tenantWaterModal' : 'tenantEnergyModal');
+                if (modalConta && modalConta.classList.contains('show')) {
+                    var campo = document.getElementById(tipo === 'agua' ? 'tenantWaterAccount' : 'tenantEnergyAccount');
+                    var digitada = campo ? String(campo.value || '').trim() : '';
+                    if (digitada) return digitada;
+                }
             }
             return String((tipo === 'agua' ? tenant.waterAccount : tenant.energyAccount) || '').trim();
         }
@@ -4204,6 +4210,16 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             } else {
                 html += '<div style="font-size:0.85rem;color:#666;">Toque em “Ver faturas desta casa” abaixo: o número da conta já vai copiado, é só colar na página oficial, entrar e ver quantas contas tem, os valores e baixar o PDF. Depois registre aqui para ficar salvo nesta casa.</div>';
             }
+            var rAgua = resumoFaturas(tenant, 'agua');
+            var rLuz = resumoFaturas(tenant, 'energia');
+            var btnEnvio = 'flex:1 1 100%;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;border:0;padding:12px;border-radius:10px;font-weight:800;font-size:0.92rem;';
+            html += '<div style="border-top:1px dashed #ccc;margin-top:10px;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;">'
+                + '<div style="flex:1 1 100%;font-weight:700;font-size:0.85rem;">📲 Enviar para o inquilino no WhatsApp (PDF com as contas em aberto)</div>'
+                + '<button type="button" onclick="enviarContasWhatsApp(\'agua\')" style="' + btnEnvio + '">📲 Enviar contas de água' + (rAgua.qtdAbertas ? ' (' + rAgua.qtdAbertas + ' • ' + fmtBRL(rAgua.totalAberto) + ')' : '') + '</button>'
+                + '<button type="button" onclick="enviarContasWhatsApp(\'energia\')" style="' + btnEnvio + '">📲 Enviar contas de luz' + (rLuz.qtdAbertas ? ' (' + rLuz.qtdAbertas + ' • ' + fmtBRL(rLuz.totalAberto) + ')' : '') + '</button>'
+                + '<button type="button" onclick="enviarContasWhatsApp(\'todas\')" style="' + btnEnvio + '">📲 Enviar todas juntas (água + luz)' + ((rAgua.qtdAbertas + rLuz.qtdAbertas) ? ' (' + (rAgua.qtdAbertas + rLuz.qtdAbertas) + ' • ' + fmtBRL(rAgua.totalAberto + rLuz.totalAberto) + ')' : '') + '</button>'
+                + '<div style="flex:1 1 100%;font-size:0.8rem;color:#666;">Abre o compartilhamento do celular com o PDF pronto: é só escolher o WhatsApp do inquilino. Se o aparelho não deixar compartilhar arquivo, abre o WhatsApp dele com a mensagem pronta e baixa o PDF para anexar.</div>'
+                + '</div>';
             if (isAdmin) {
                 var pre = tipo === 'agua' ? 'fatAgua' : 'fatEnergia';
                 html += '<div style="border-top:1px dashed #ccc;margin-top:10px;padding-top:10px;">'
@@ -4262,6 +4278,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             tenant[campoFaturas(tipo)].push({ referencia: ref, vencimento: venc, valor: valor, link: link, paga: false, registradaEm: new Date().toISOString() });
             saveData();
             renderFaturasCasa(tipo);
+            renderTenants();
             showNotification('success', 'Fatura salva!', 'Ficou registrada nesta casa, salva neste aparelho');
         }
         function faturaOrdenada(tipo, indice) {
@@ -4277,7 +4294,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             var r = faturaOrdenada(tipo, indice);
             if (!r) return;
             r.fatura.paga = !r.fatura.paga;
-            saveData(); renderFaturasCasa(tipo);
+            saveData(); renderFaturasCasa(tipo); renderTenants();
         }
         function excluirFaturaCasa(tipo, indice) {
             if (!isAdmin) { requestAdminAccess(); return; }
@@ -4287,7 +4304,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 var arr = r.tenant[campoFaturas(tipo)];
                 var pos = arr.indexOf(r.fatura);
                 if (pos >= 0) arr.splice(pos, 1);
-                saveData(); renderFaturasCasa(tipo);
+                saveData(); renderFaturasCasa(tipo); renderTenants();
             });
         }
         function buscarFaturasCasa(tipo) {
@@ -4313,6 +4330,200 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 ? ('Olá! Quero a 2ª via das faturas em aberto da conta ' + (conta || '(informar número)') + '. Pode me mostrar quantas contas tem e os valores?')
                 : ('Olá! Quero a 2ª via das faturas em aberto da unidade consumidora ' + (conta || '(informar número)') + '. Pode me mostrar quantas contas tem e os valores?');
             window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(texto), '_blank');
+        }
+
+        // ===== Enviar contas ao inquilino no WhatsApp (PDF) =====
+        // Nesta cópia vendável os dados ficam SÓ no aparelho (sem sincronização);
+        // o envio usa as faturas registradas neste aparelho, igual ao ALUGUEL4.
+        // Link wa.me NAO anexa arquivo. O jeito de o PDF ir junto e o
+        // compartilhamento do celular (navigator.share com arquivo): a pessoa
+        // escolhe o WhatsApp do inquilino e o PDF vai anexado com a mensagem.
+        // Sem suporte a compartilhar arquivo: cai para wa.me com a mensagem
+        // pronta (valores/vencimentos/total/links) e baixa o PDF p/ anexar.
+        function coletarContasEnvio(tenant, escopo) {
+            var tipos = escopo === 'todas' ? ['agua', 'energia'] : [escopo];
+            var secoes = tipos.map(function(tipo) {
+                var r = resumoFaturas(tenant, tipo);
+                return {
+                    tipo: tipo,
+                    rotulo: tipo === 'agua' ? 'Água (Saneago)' : 'Luz (Equatorial)',
+                    conta: contaDaCasa(tenant, tipo),
+                    abertas: r.abertas,
+                    total: r.totalAberto
+                };
+            });
+            var qtd = secoes.reduce(function(n, sec) { return n + sec.abertas.length; }, 0);
+            var total = secoes.reduce(function(v, sec) { return v + sec.total; }, 0);
+            return { secoes: secoes, qtd: qtd, total: total };
+        }
+        function rotuloEscopoContas(escopo) {
+            return escopo === 'agua' ? 'de água' : (escopo === 'energia' ? 'de luz' : 'de água e luz');
+        }
+        function mensagemContasInquilino(tenant, dados, escopo) {
+            var linhas = ['Olá, ' + (tenant.name || '') + '! Seguem as contas ' + rotuloEscopoContas(escopo) + ' em aberto da sua casa:'];
+            dados.secoes.forEach(function(sec) {
+                if (!sec.abertas.length) return;
+                linhas.push('');
+                linhas.push('*' + sec.rotulo + '*' + (sec.conta ? ' (conta/UC ' + sec.conta + ')' : ''));
+                sec.abertas.forEach(function(f) {
+                    linhas.push('- ' + (f.referencia || 'Fatura') + ': ' + fmtBRL(f.valor) + ' (vence ' + fmtVenc(f.vencimento) + ')');
+                    if (f.link) linhas.push('  2ª via: ' + f.link);
+                });
+                linhas.push('Subtotal ' + sec.rotulo + ': ' + fmtBRL(sec.total));
+            });
+            linhas.push('');
+            linhas.push('*Total em aberto: ' + fmtBRL(dados.total) + '* (' + dados.qtd + ' conta(s))');
+            linhas.push('O PDF com as contas vai junto nesta conversa. Qualquer dúvida, me chama. Obrigado!');
+            return linhas.join('\n');
+        }
+        function linhasPdfContas(tenant, dados, escopo) {
+            var hoje = new Date();
+            var dataHoje = String(hoje.getDate()).padStart(2, '0') + '/' + String(hoje.getMonth() + 1).padStart(2, '0') + '/' + hoje.getFullYear();
+            var linhas = [
+                'Contas ' + rotuloEscopoContas(escopo) + ' em aberto',
+                'Inquilino/casa: ' + (tenant.name || ''),
+                'Gerado em ' + dataHoje + ' pelo ALUGUEL4',
+                ''
+            ];
+            dados.secoes.forEach(function(sec) {
+                if (!sec.abertas.length) return;
+                linhas.push(sec.rotulo + (sec.conta ? ' - conta/UC ' + sec.conta : ''));
+                sec.abertas.forEach(function(f) {
+                    linhas.push('  - ' + (f.referencia || 'Fatura') + ': ' + fmtBRL(f.valor) + ' (vence ' + fmtVenc(f.vencimento) + ')');
+                    if (f.link) linhas.push('    2a via: ' + f.link);
+                });
+                linhas.push('  Subtotal ' + sec.rotulo + ': ' + fmtBRL(sec.total));
+                linhas.push('');
+            });
+            linhas.push('TOTAL EM ABERTO: ' + fmtBRL(dados.total) + ' (' + dados.qtd + ' conta(s))');
+            return linhas;
+        }
+        function quebrarLinhasPdf(linhas, largura) {
+            var saida = [];
+            linhas.forEach(function(linha) {
+                var texto = String(linha || '');
+                while (texto.length > largura) {
+                    var corte = texto.lastIndexOf(' ', largura);
+                    if (corte < 20) corte = largura;
+                    saida.push(texto.slice(0, corte));
+                    texto = '    ' + texto.slice(corte).trim();
+                }
+                saida.push(texto);
+            });
+            return saida;
+        }
+        function textoPdfSeguro(texto) {
+            return String(texto || '')
+                .replace(/[—–]/g, '-').replace(/•/g, '-').replace(/ª/g, 'a').replace(/º/g, 'o')
+                .replace(/[^\x00-\xFF]/g, '')
+                .replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+        }
+        function gerarPdfContasBlob(tenant, dados, escopo) {
+            var linhas = quebrarLinhasPdf(linhasPdfContas(tenant, dados, escopo), 92);
+            var porPagina = 46, paginas = [];
+            for (var i = 0; i < linhas.length; i += porPagina) paginas.push(linhas.slice(i, i + porPagina));
+            if (!paginas.length) paginas = [[]];
+            var objetos = [];
+            objetos[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+            var kids = paginas.map(function(_, idx) { return (4 + idx * 2) + ' 0 R'; }).join(' ');
+            objetos[2] = '<< /Type /Pages /Kids [' + kids + '] /Count ' + paginas.length + ' >>';
+            objetos[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+            paginas.forEach(function(pagina, idx) {
+                var numPagina = 4 + idx * 2, numConteudo = numPagina + 1;
+                var fluxo = 'BT /F1 12 Tf 48 794 Td 16 TL\n' + pagina.map(function(linha, j) {
+                    return (j ? 'T* ' : '') + '(' + textoPdfSeguro(linha) + ') Tj';
+                }).join('\n') + '\nET';
+                objetos[numPagina] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ' + numConteudo + ' 0 R /Resources << /Font << /F1 3 0 R >> >> >>';
+                objetos[numConteudo] = '<< /Length ' + fluxo.length + ' >>\nstream\n' + fluxo + '\nendstream';
+            });
+            var pdf = '%PDF-1.4\n', offsets = [0];
+            for (var n = 1; n < objetos.length; n++) {
+                offsets[n] = pdf.length;
+                pdf += n + ' 0 obj\n' + objetos[n] + '\nendobj\n';
+            }
+            var inicioXref = pdf.length;
+            pdf += 'xref\n0 ' + objetos.length + '\n0000000000 65535 f \n';
+            for (var m = 1; m < objetos.length; m++) {
+                pdf += String(offsets[m]).padStart(10, '0') + ' 00000 n \n';
+            }
+            pdf += 'trailer\n<< /Size ' + objetos.length + ' /Root 1 0 R >>\nstartxref\n' + inicioXref + '\n%%EOF';
+            var bytes = new Uint8Array(pdf.length);
+            for (var b = 0; b < pdf.length; b++) bytes[b] = pdf.charCodeAt(b) & 0xFF;
+            return new Blob([bytes], { type: 'application/pdf' });
+        }
+        function nomeArquivoContas(tenant, escopo) {
+            var slug = String(tenant.name || 'casa').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+                .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'casa';
+            var parte = escopo === 'agua' ? 'agua' : (escopo === 'energia' ? 'luz' : 'agua-e-luz');
+            return 'contas-' + parte + '-' + slug + '.pdf';
+        }
+        async function enviarContasWhatsApp(escopo) {
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            if (!tenant) return;
+            var dados = coletarContasEnvio(tenant, escopo);
+            if (!dados.qtd) {
+                showNotification('warning', 'Nenhuma conta em aberto',
+                    'Não há contas ' + rotuloEscopoContas(escopo) + ' em aberto registradas para ' + (tenant.name || 'esta casa') + '. Registre a fatura aqui antes de enviar.');
+                return;
+            }
+            var mensagem = mensagemContasInquilino(tenant, dados, escopo);
+            var blob = gerarPdfContasBlob(tenant, dados, escopo);
+            var nomeArquivo = nomeArquivoContas(tenant, escopo);
+            var arquivo = null;
+            try { arquivo = new File([blob], nomeArquivo, { type: 'application/pdf' }); } catch (e) {}
+            if (arquivo && navigator.share && (!navigator.canShare || navigator.canShare({ files: [arquivo] }))) {
+                try {
+                    await navigator.share({
+                        files: [arquivo],
+                        title: 'Contas ' + rotuloEscopoContas(escopo) + ' - ' + (tenant.name || ''),
+                        text: mensagem
+                    });
+                    showNotification('success', 'PDF pronto para enviar', 'Escolha o WhatsApp do inquilino: o PDF vai anexado com a mensagem');
+                    return;
+                } catch (e) {
+                    if (e && e.name === 'AbortError') return; // a pessoa cancelou o compartilhamento
+                    // sem suporte de verdade: cai para o WhatsApp com mensagem pronta
+                }
+            }
+            var digits = String(tenant.phone || '').replace(/\D/g, '');
+            if (digits && digits.length <= 11 && !digits.startsWith('55')) digits = '55' + digits;
+            var url = digits
+                ? 'https://wa.me/' + digits + '?text=' + encodeURIComponent(mensagem)
+                : 'https://wa.me/?text=' + encodeURIComponent(mensagem);
+            window.open(url, '_blank');
+            try {
+                var a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = nomeArquivo;
+                document.body.appendChild(a); a.click(); document.body.removeChild(a);
+                setTimeout(function() { URL.revokeObjectURL(a.href); }, 4000);
+            } catch (e) {}
+            showNotification('success', 'Mensagem pronta no WhatsApp',
+                digits ? 'Este aparelho não compartilha arquivo direto: o PDF foi baixado, anexe ele na conversa do inquilino'
+                       : 'Sem WhatsApp cadastrado para o inquilino: escolha o contato e anexe o PDF baixado');
+        }
+
+        // ===== Aviso de contas em cada inquilino (prontas / ainda não prontas) =====
+        // Pronto SOMENTE com fatura em aberto registrada de verdade (água e/ou luz).
+        // Clicar no aviso pronto envia todas juntas em PDF (mesmo fluxo do painel);
+        // clicar no não pronto abre o painel de faturas da casa para registrar/ver.
+        function avisoContasHTML(tenant) {
+            var dados = coletarContasEnvio(tenant, 'todas');
+            if (dados.qtd > 0) {
+                return '<button type="button" class="aviso-contas aviso-contas-prontas" onclick="enviarContasDoCard(' + tenant.id + ')" '
+                    + 'style="width:100%;margin:8px 0;padding:12px;border:0;border-radius:10px;background:linear-gradient(135deg,#25D366,#128C7E);color:#fff;font-weight:800;font-size:0.95rem;cursor:pointer;">'
+                    + '🧾 Contas prontas para enviar (' + dados.qtd + (dados.qtd === 1 ? ' conta' : ' contas') + ' • ' + fmtBRL(dados.total) + ') — tocar para enviar em PDF</button>';
+            }
+            return '<button type="button" class="aviso-contas aviso-contas-nao-prontas" onclick="abrirPainelFaturasDoCard(' + tenant.id + ')" '
+                + 'style="width:100%;margin:8px 0;padding:12px;border:2px dashed #94a3b8;border-radius:10px;background:#f1f5f9;color:#475569;font-weight:800;font-size:0.95rem;cursor:pointer;">'
+                + '🧾 Contas ainda não prontas — tocar para registrar/ver</button>';
+        }
+        function enviarContasDoCard(tenantId) {
+            currentTenantUtilityId = tenantId;
+            enviarContasWhatsApp('todas');
+        }
+        function abrirPainelFaturasDoCard(tenantId) {
+            openTenantWaterModal(tenantId);
         }
 
         function updateTenantUtilityDisplays() {
@@ -5756,6 +5967,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         </div>
                         ` : ''}
                     </div>
+                    ${avisoContasHTML(tenant)}
                     ${interestHTML}
                     ${dayValueHTML}
                     ${utilitySectionHTML}
