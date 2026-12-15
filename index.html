@@ -3137,8 +3137,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         </div>
     </div>
 
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <script>
         // Configurações padrão
         const DEFAULT_CONFIG = {
@@ -4468,10 +4468,14 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         + (calc.interest > 0.005 ? ' • Juros: ' + formatMoney(calc.interest) : '')
                         + (calc.waived ? ' • Juros dispensados' : '')
                         + (x.jaPago > 0 ? ' • Já pago: ' + formatMoney(x.jaPago) : '');
-                    return '<button type="button" class="receivable-row ' + (x.devendo ? 'devendo' : 'a-vencer') + '" onclick="goToTenantFromReceivable(' + t.id + ')">'
+                    const wa = waDigitsInquilino(t);
+                    return '<div class="receivable-row ' + (x.devendo ? 'devendo' : 'a-vencer') + '" style="display:flex; gap:8px; align-items:stretch;">'
+                        + '<button type="button" onclick="goToTenantFromReceivable(' + t.id + ')" style="flex:1; min-width:0; text-align:left; background:none; border:0; padding:0; font:inherit; cursor:pointer; color:inherit;">'
                         + '<span class="receivable-main"><span><span class="receivable-name">' + escapeHtmlAluguel(t.name || 'Sem nome') + '</span><br>' + badge + '</span>'
                         + '<span class="receivable-value">' + formatMoney(x.valor) + '</span></span>'
-                        + '<span class="receivable-meta">' + detalhe + '</span></button>';
+                        + '<span class="receivable-meta">' + detalhe + '</span></button>'
+                        + (wa ? '<a href="https://wa.me/' + wa + '" target="_blank" rel="noopener" title="Conversar no WhatsApp (sem mensagem de cobrança)" style="flex:none; width:48px; display:flex; align-items:center; justify-content:center; border-radius:12px; background:linear-gradient(135deg,#25D366,#128C7E); color:#fff; font-size:20px; text-decoration:none;">💬</a>' : '')
+                        + '</div>';
                 }).join('');
             }
             footer.innerHTML = '<div class="receivable-footer">'
@@ -4637,6 +4641,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                             <button class="btn-cobrar" style="flex:1;" onclick="abrirEscolhaCobranca(${tenant.id})">
                                 💬 Cobrar no WhatsApp
                             </button>
+                            ${botaoConversarWhatsApp(tenant, 'btn-cobrar')}
                             <button class="btn-cobrar" style="width:48px; flex:none; background: linear-gradient(135deg, #6366f1, #4f46e5);" onclick="ligarInquilino(${tenant.id})" title="Ligar">
                                 📞
                             </button>
@@ -5584,10 +5589,16 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         <button class="btn-cobrar-card" style="flex:1;" onclick="abrirEscolhaCobranca(${tenant.id})">
                             💬 Cobrar no WhatsApp
                         </button>
+                        ${botaoConversarWhatsApp(tenant, 'btn-cobrar-card')}
                         <button class="btn-cobrar-card" style="width:48px; flex:none; background: linear-gradient(135deg, #6366f1, #4f46e5);" onclick="ligarInquilino(${tenant.id})" title="Ligar">
                             📞
                         </button>
-                    </div>` : ''}
+                    </div>` : (waDigitsInquilino(tenant) ? `
+                    <div style="display:flex; gap:8px; margin-top:2px;">
+                        <button class="btn-cobrar-card" style="flex:1; background: linear-gradient(135deg, #25D366, #128C7E);" onclick="conversarWhatsApp(${tenant.id})">
+                            💬 Conversar no WhatsApp
+                        </button>
+                    </div>` : '')}
                     <div class="edit-form" id="editForm${tenant.id}">
                         <input type="text" id="name${tenant.id}" value="${tenant.name}" placeholder="Nome completo">
                         <input type="number" id="rent${tenant.id}" value="${tenant.rent}" placeholder="Valor aluguel (R$)" step="0.01">
@@ -6807,6 +6818,29 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             window.location.href = `tel:${phoneDigits}`;
         }
 
+        // ===== CONVERSAR NO WHATSAPP (sem mensagem de cobrança) =====
+        // Só usa o número cadastrado: 10/11 dígitos ganham o 55; 12/13 já com 55 ficam;
+        // qualquer outra coisa = sem botão (não inventa número).
+        function waDigitsInquilino(tenant) {
+            let d = String((tenant && tenant.phone) || '').replace(/\D/g, '');
+            if (d.length === 10 || d.length === 11) d = '55' + d;
+            return ((d.length === 12 || d.length === 13) && d.startsWith('55')) ? d : '';
+        }
+        function conversarWhatsApp(tenantId) {
+            const tenant = tenants.find(t => t.id === tenantId);
+            if (!tenant) return;
+            const d = waDigitsInquilino(tenant);
+            if (!d) {
+                showNotification('warning', 'Sem WhatsApp cadastrado', `Cadastre o telefone de ${tenant.name} para conversar no WhatsApp.`);
+                return;
+            }
+            window.open(`https://wa.me/${d}`, '_blank');
+        }
+        function botaoConversarWhatsApp(tenant, classe) {
+            if (!waDigitsInquilino(tenant)) return '';
+            return `<button class="${classe}" style="width:48px; flex:none; background: linear-gradient(135deg, #25D366, #128C7E);" onclick="conversarWhatsApp(${tenant.id})" title="Conversar no WhatsApp (sem mensagem de cobrança)">💬</button>`;
+        }
+
         // ===== LEMBRETE ANTES DO VENCIMENTO (evita que o inquilino atrase) =====
         function daysUntilDue(tenant) {
             const today = new Date();
@@ -7239,6 +7273,13 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
         setInterval(updateLiveClocks, 1000);
         
+        // Abertura rápida: mostra já o que está neste celular (local), sem esperar
+        // o SDK do Firebase/rede; licença/sincronização continuam no DOMContentLoaded.
+        // Se a assinatura já está bloqueada no local, não mostra os inquilinos antes.
+        try {
+            try { const _lic = JSON.parse(localStorage.getItem('aa_licenca') || 'null'); if (_lic) licenca = { inicio: _lic.inicio || null, pagoAte: _lic.pagoAte || null }; } catch (e) {}
+            if (assinaturaStatus() !== 'bloqueado') { updateUtilityDisplays(); renderTenants(); updateLiveClocks(); }
+        } catch (e) {}
         document.addEventListener('DOMContentLoaded', () => {
             updateUtilityDisplays();
             renderTenants();
