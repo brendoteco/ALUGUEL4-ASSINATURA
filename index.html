@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-15-faturas-casa -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -2976,6 +2976,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <input type="text" id="waterAccountNumber" placeholder="Digite o número da conta" maxlength="20">
             </div>
             
+            <div id="waterBillsGeneral" style="margin-bottom:12px;"></div>
+
             <button class="btn btn-water" style="width: 100%; margin-bottom: 10px;" onclick="accessWaterLink()">
                 🌐 Acessar Agência Virtual Saneago
             </button>
@@ -3025,6 +3027,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <button class="close-btn" onclick="closeEnergyModal()">×</button>
             </div>
             
+            <div id="energyBillsGeneral" style="margin-bottom:12px;"></div>
+
             <button class="btn btn-energy" style="width: 100%; margin-bottom: 10px;" onclick="accessEnergyLink()">
                 🌐 Acessar Pagamento de Faturas Online
             </button>
@@ -3869,6 +3873,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         function openWaterModal() {
             document.getElementById('waterModal').classList.add('show');
             updateUtilityDisplays();
+            renderResumoFaturasGeral('agua');
         }
         
         function closeWaterModal() {
@@ -3878,6 +3883,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         function openEnergyModal() {
             document.getElementById('energyModal').classList.add('show');
             updateUtilityDisplays();
+            renderResumoFaturasGeral('energia');
         }
         
         function closeEnergyModal() {
@@ -4041,6 +4047,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             document.getElementById('tenantWaterApartment').value = tenant.waterApartment || '';
             document.getElementById('tenantWaterModal').classList.add('show');
             updateTenantUtilityDisplays();
+            renderFaturasCasa('agua');
         }
         
         function closeTenantWaterModal() {
@@ -4057,6 +4064,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             document.getElementById('tenantEnergyApartment').value = tenant.energyApartment || '';
             document.getElementById('tenantEnergyModal').classList.add('show');
             updateTenantUtilityDisplays();
+            renderFaturasCasa('energia');
         }
         
         function closeTenantEnergyModal() {
@@ -4106,6 +4114,207 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             showNotification('success', 'Redirecionando...', 'Abrindo Equatorial em nova aba');
         }
         
+        // ===== Faturas da casa (água/luz): quantas, valores, vencimento, baixar =====
+        // Saneago e Equatorial exigem login no site delas (gov.br/CPF+senha) e não
+        // deixam outro site buscar as faturas por dentro. Então: 1 toque copia o
+        // número da conta/UC desta casa e abre direto a página oficial de 2ª via;
+        // as faturas vistas lá podem ser registradas aqui e ficam salvas NESTE
+        // aparelho por casa (faturasAgua/faturasEnergia no inquilino; sem
+        // sincronização entre celulares nesta cópia), com quantidade, valores
+        // e botão de baixar quando há link do PDF. Entram no backup local
+        // porque o backup exporta os inquilinos inteiros.
+        var FATURA_WHATS_PUBLICO = { agua: '556232699115', energia: '556232432020' };
+        var FATURA_URL_2VIA = {
+            agua: 'https://www.go.gov.br/servicos/servico/emitir-segunda-via-da-fatura-de-agua-eou-esgoto',
+            energia: 'https://go.equatorialenergia.com.br/'
+        };
+        function campoFaturas(tipo) { return tipo === 'agua' ? 'faturasAgua' : 'faturasEnergia'; }
+        function contaDaCasa(tenant, tipo) {
+            if (!tenant) return '';
+            // Se a casa aberta no modal tem número digitado ainda não salvo,
+            // é esse que a pessoa quer copiar/pedir agora.
+            if (tenant.id === currentTenantUtilityId) {
+                var campo = document.getElementById(tipo === 'agua' ? 'tenantWaterAccount' : 'tenantEnergyAccount');
+                var digitada = campo ? String(campo.value || '').trim() : '';
+                if (digitada) return digitada;
+            }
+            return String((tipo === 'agua' ? tenant.waterAccount : tenant.energyAccount) || '').trim();
+        }
+        function faturasDaCasa(tenant, tipo) {
+            var arr = tenant && tenant[campoFaturas(tipo)];
+            return Array.isArray(arr) ? arr : [];
+        }
+        function resumoFaturas(tenant, tipo) {
+            var lista = faturasDaCasa(tenant, tipo).slice().sort(function(a, b) {
+                return String(a.vencimento || '').localeCompare(String(b.vencimento || ''));
+            });
+            var abertas = lista.filter(function(f) { return !f.paga; });
+            var total = abertas.reduce(function(soma, f) { return soma + (parseFloat(f.valor) || 0); }, 0);
+            return { lista: lista, abertas: abertas, qtdAbertas: abertas.length, totalAberto: total };
+        }
+        function fmtBRL(v) { return 'R$ ' + (parseFloat(v) || 0).toFixed(2).replace('.', ','); }
+        function fmtVenc(v) {
+            var m = String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+            return m ? (m[3] + '/' + m[2] + '/' + m[1]) : (v || '-');
+        }
+        function copiarTextoSimples(texto) {
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(texto).catch(function() {});
+                    return true;
+                }
+            } catch (e) {}
+            try {
+                var ta = document.createElement('textarea');
+                ta.value = texto; document.body.appendChild(ta); ta.select();
+                document.execCommand('copy'); document.body.removeChild(ta);
+                return true;
+            } catch (e) { return false; }
+        }
+        function renderFaturasCasa(tipo) {
+            var el = document.getElementById(tipo === 'agua' ? 'tenantWaterBills' : 'tenantEnergyBills');
+            if (!el) return;
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            if (!tenant) { el.innerHTML = ''; return; }
+            var conta = contaDaCasa(tenant, tipo);
+            var r = resumoFaturas(tenant, tipo);
+            var nomeTipo = tipo === 'agua' ? '💧 Água (Saneago)' : '⚡ Energia (Equatorial)';
+            var cor = tipo === 'agua' ? '#0284c7' : '#d97706';
+            var html = '<div style="border:2px solid ' + cor + ';border-radius:12px;padding:12px;background:#fff;">'
+                + '<div style="font-weight:800;color:' + cor + ';">🧾 Faturas desta casa — ' + nomeTipo + '</div>'
+                + '<div style="font-size:0.85rem;color:#444;margin:4px 0;">Casa: <strong>' + escapeHtmlAluguel(tenant.name || '') + '</strong>'
+                + (conta ? ' • Conta/UC: <strong>' + escapeHtmlAluguel(conta) + '</strong>' : ' • <span style="color:#dc2626;font-weight:700;">sem número de conta cadastrado</span>')
+                + '</div>'
+                + '<div style="font-size:1rem;font-weight:800;margin:6px 0;">'
+                + (r.qtdAbertas ? (r.qtdAbertas + ' conta(s) em aberto • total ' + fmtBRL(r.totalAberto)) : 'Nenhuma conta em aberto registrada aqui ✅')
+                + '</div>';
+            if (r.lista.length) {
+                html += r.lista.map(function(f, i) {
+                    return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #eee;padding:8px 0;">'
+                        + '<div style="font-size:0.88rem;"><strong>' + escapeHtmlAluguel(f.referencia || 'Fatura') + '</strong>'
+                        + '<br>Vence ' + fmtVenc(f.vencimento) + ' • <strong>' + fmtBRL(f.valor) + '</strong>'
+                        + (f.paga ? ' <span style="color:#16a34a;font-weight:700;">✅ paga</span>' : ' <span style="color:#dc2626;font-weight:700;">em aberto</span>')
+                        + '</div><div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;">'
+                        + (f.link ? '<a href="' + escapeHtmlAluguel(f.link) + '" target="_blank" rel="noopener" style="background:' + cor + ';color:#fff;padding:7px 10px;border-radius:8px;text-decoration:none;font-size:0.8rem;font-weight:700;">⬇️ Baixar</a>'
+                                  : '<button type="button" onclick="buscarFaturasCasa(\'' + tipo + '\')" style="background:' + cor + ';color:#fff;border:0;padding:7px 10px;border-radius:8px;font-size:0.8rem;font-weight:700;">⬇️ 2ª via</button>')
+                        + (isAdmin ? '<button type="button" onclick="alternarPagaFatura(\'' + tipo + '\',' + i + ')" style="padding:7px 9px;border-radius:8px;font-size:0.8rem;">' + (f.paga ? '↩️ Reabrir' : '✅ Paga') + '</button>'
+                                   + '<button type="button" onclick="excluirFaturaCasa(\'' + tipo + '\',' + i + ')" style="padding:7px 9px;border-radius:8px;font-size:0.8rem;">🗑️</button>' : '')
+                        + '</div></div>';
+                }).join('');
+            } else {
+                html += '<div style="font-size:0.85rem;color:#666;">Toque em “Ver faturas desta casa” abaixo: o número da conta já vai copiado, é só colar na página oficial, entrar e ver quantas contas tem, os valores e baixar o PDF. Depois registre aqui para ficar salvo nesta casa.</div>';
+            }
+            if (isAdmin) {
+                var pre = tipo === 'agua' ? 'fatAgua' : 'fatEnergia';
+                html += '<div style="border-top:1px dashed #ccc;margin-top:10px;padding-top:10px;">'
+                    + '<div style="font-weight:700;font-size:0.85rem;margin-bottom:6px;">➕ Registrar fatura vista na concessionária</div>'
+                    + '<div style="display:flex;gap:6px;flex-wrap:wrap;">'
+                    + '<input id="' + pre + 'Ref" placeholder="Mês (ex.: 12/2026)" style="flex:1 1 110px;padding:9px;border:1px solid #ccc;border-radius:8px;">'
+                    + '<input id="' + pre + 'Venc" type="date" style="flex:1 1 130px;padding:9px;border:1px solid #ccc;border-radius:8px;">'
+                    + '<input id="' + pre + 'Valor" inputmode="decimal" placeholder="Valor R$" style="flex:1 1 90px;padding:9px;border:1px solid #ccc;border-radius:8px;">'
+                    + '<input id="' + pre + 'Link" placeholder="Link do PDF (opcional)" style="flex:1 1 100%;padding:9px;border:1px solid #ccc;border-radius:8px;">'
+                    + '<button type="button" onclick="adicionarFaturaCasa(\'' + tipo + '\')" style="flex:1 1 100%;background:#16a34a;color:#fff;border:0;padding:10px;border-radius:8px;font-weight:800;">💾 Salvar fatura nesta casa</button>'
+                    + '</div></div>';
+            }
+            html += '</div>';
+            el.innerHTML = html;
+        }
+        function renderResumoFaturasGeral(tipo) {
+            var el = document.getElementById(tipo === 'agua' ? 'waterBillsGeneral' : 'energyBillsGeneral');
+            if (!el) return;
+            var cor = tipo === 'agua' ? '#0284c7' : '#d97706';
+            var totalQtd = 0, totalValor = 0;
+            var linhas = tenants.map(function(t) {
+                var r = resumoFaturas(t, tipo);
+                totalQtd += r.qtdAbertas; totalValor += r.totalAberto;
+                var conta = contaDaCasa(t, tipo);
+                return '<div style="display:flex;justify-content:space-between;gap:8px;align-items:center;border-top:1px solid #eee;padding:8px 0;">'
+                    + '<div style="font-size:0.88rem;"><strong>' + escapeHtmlAluguel(t.name || '') + '</strong>'
+                    + '<br>' + (conta ? 'Conta/UC ' + escapeHtmlAluguel(conta) : '<span style="color:#dc2626;">sem conta cadastrada</span>')
+                    + ' • ' + (r.qtdAbertas ? (r.qtdAbertas + ' em aberto • ' + fmtBRL(r.totalAberto)) : 'nenhuma em aberto registrada')
+                    + '</div>'
+                    + '<button type="button" onclick="abrirFaturasDaCasa(' + t.id + ',\'' + tipo + '\')" style="background:' + cor + ';color:#fff;border:0;padding:8px 11px;border-radius:8px;font-weight:700;font-size:0.82rem;">🧾 Ver</button>'
+                    + '</div>';
+            }).join('');
+            el.innerHTML = '<div style="border:2px solid ' + cor + ';border-radius:12px;padding:12px;background:#fff;">'
+                + '<div style="font-weight:800;color:' + cor + ';">🧾 Contas por casa — ' + (tipo === 'agua' ? '💧 Água' : '⚡ Energia') + '</div>'
+                + '<div style="font-weight:800;margin:6px 0;">Total registrado: ' + totalQtd + ' conta(s) em aberto • ' + fmtBRL(totalValor) + '</div>'
+                + linhas + '</div>';
+        }
+        function abrirFaturasDaCasa(tenantId, tipo) {
+            if (tipo === 'agua') { closeWaterModal(); openTenantWaterModal(tenantId); }
+            else { closeEnergyModal(); openTenantEnergyModal(tenantId); }
+        }
+        function adicionarFaturaCasa(tipo) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            if (!tenant) return;
+            var pre = tipo === 'agua' ? 'fatAgua' : 'fatEnergia';
+            var ref = (document.getElementById(pre + 'Ref').value || '').trim();
+            var venc = document.getElementById(pre + 'Venc').value || '';
+            var valor = parseFloat(String(document.getElementById(pre + 'Valor').value || '').replace(',', '.'));
+            var link = (document.getElementById(pre + 'Link').value || '').trim();
+            if (!ref || !venc || isNaN(valor) || valor < 0) {
+                showNotification('warning', 'Faltou dado', 'Preencha mês, vencimento e valor da fatura');
+                return;
+            }
+            if (!Array.isArray(tenant[campoFaturas(tipo)])) tenant[campoFaturas(tipo)] = [];
+            tenant[campoFaturas(tipo)].push({ referencia: ref, vencimento: venc, valor: valor, link: link, paga: false, registradaEm: new Date().toISOString() });
+            saveData();
+            renderFaturasCasa(tipo);
+            showNotification('success', 'Fatura salva!', 'Ficou registrada nesta casa, salva neste aparelho');
+        }
+        function faturaOrdenada(tipo, indice) {
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            if (!tenant) return null;
+            var ordenada = resumoFaturas(tenant, tipo).lista;
+            var alvo = ordenada[indice];
+            if (!alvo) return null;
+            return { tenant: tenant, fatura: alvo };
+        }
+        function alternarPagaFatura(tipo, indice) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            var r = faturaOrdenada(tipo, indice);
+            if (!r) return;
+            r.fatura.paga = !r.fatura.paga;
+            saveData(); renderFaturasCasa(tipo);
+        }
+        function excluirFaturaCasa(tipo, indice) {
+            if (!isAdmin) { requestAdminAccess(); return; }
+            var r = faturaOrdenada(tipo, indice);
+            if (!r) return;
+            showConfirm('Excluir fatura?', 'Excluir a fatura ' + (r.fatura.referencia || '') + ' de ' + fmtBRL(r.fatura.valor) + ' desta casa?', function() {
+                var arr = r.tenant[campoFaturas(tipo)];
+                var pos = arr.indexOf(r.fatura);
+                if (pos >= 0) arr.splice(pos, 1);
+                saveData(); renderFaturasCasa(tipo);
+            });
+        }
+        function buscarFaturasCasa(tipo) {
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            var conta = tenant ? contaDaCasa(tenant, tipo) : '';
+            if (conta) copiarTextoSimples(conta);
+            var url = tipo === 'agua' ? FATURA_URL_2VIA.agua : (utilityConfig.energyLink || FATURA_URL_2VIA.energia);
+            window.open(url, '_blank');
+            showNotification('success', conta ? 'Conta copiada: ' + conta : 'Abrindo a 2ª via',
+                tipo === 'agua'
+                    ? 'Entre com gov.br, escolha consultar outra conta e cole o número copiado: aparecem as faturas desta casa com valores para baixar'
+                    : 'Cole a UC copiada e entre com CPF e nascimento do titular: aparecem as faturas desta casa com valores para baixar');
+        }
+        function pedirFaturasWhats(tipo) {
+            var tenant = tenants.find(function(t) { return t.id === currentTenantUtilityId; });
+            var conta = tenant ? contaDaCasa(tenant, tipo) : '';
+            var digits = String((tipo === 'agua' ? utilityConfig.waterWhatsApp : utilityConfig.energyWhatsApp) || '').replace(/\D/g, '') || FATURA_WHATS_PUBLICO[tipo];
+            if (!digits) {
+                showNotification('warning', 'WhatsApp não configurado', 'Cadastre o WhatsApp da concessionária nas configurações');
+                return;
+            }
+            var texto = tipo === 'agua'
+                ? ('Olá! Quero a 2ª via das faturas em aberto da conta ' + (conta || '(informar número)') + '. Pode me mostrar quantas contas tem e os valores?')
+                : ('Olá! Quero a 2ª via das faturas em aberto da unidade consumidora ' + (conta || '(informar número)') + '. Pode me mostrar quantas contas tem e os valores?');
+            window.open('https://wa.me/' + digits + '?text=' + encodeURIComponent(texto), '_blank');
+        }
+
         function updateTenantUtilityDisplays() {
             const cpfFormatted = utilityConfig.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
             const senhaMasked = '•'.repeat(utilityConfig.senha.length);
@@ -7311,6 +7520,16 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <input type="text" id="tenantWaterApartment" placeholder="Digite o número do apartamento" maxlength="20">
             </div>
             
+            <div id="tenantWaterBills" style="margin-bottom:12px;"></div>
+
+            <button class="btn btn-water" style="width: 100%; margin-bottom: 10px;" onclick="buscarFaturasCasa('agua')">
+                🧾 Ver faturas desta casa na Saneago (copia a conta e abre a 2ª via)
+            </button>
+
+            <button class="btn" style="width: 100%; margin-bottom: 10px; background:#128C7E; color:white;" onclick="pedirFaturasWhats('agua')">
+                💬 Pedir as faturas no WhatsApp da Saneago (já vai com o nº da conta)
+            </button>
+
             <button class="btn btn-water" style="width: 100%; margin-bottom: 10px;" onclick="accessTenantWaterLink()">
                 🌐 Acessar Agência Virtual Saneago
             </button>
@@ -7374,6 +7593,16 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <input type="text" id="tenantEnergyApartment" placeholder="Digite o número do apartamento" maxlength="20" style="width: 100%; padding: 12px; border: 2px solid #f39c12; border-radius: 8px; font-family: inherit; font-size: 1.1rem; font-weight: 700; text-align: center; color: #e65100; background: white;">
             </div>
             
+            <div id="tenantEnergyBills" style="margin-bottom:12px;"></div>
+
+            <button class="btn btn-energy" style="width: 100%; margin-bottom: 10px;" onclick="buscarFaturasCasa('energia')">
+                🧾 Ver faturas desta casa na Equatorial (copia a UC e abre a 2ª via)
+            </button>
+
+            <button class="btn" style="width: 100%; margin-bottom: 10px; background:#128C7E; color:white;" onclick="pedirFaturasWhats('energia')">
+                💬 Pedir as faturas no WhatsApp da Equatorial (já vai com a UC)
+            </button>
+
             <button class="btn btn-energy" style="width: 100%; margin-bottom: 10px;" onclick="accessTenantEnergyLink()">
                 🌐 Acessar Pagamento de Faturas Online
             </button>
