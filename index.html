@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-16-sem-sw-invalido -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-16-auditoria-cache-confirm -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -58,6 +58,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
  if(ls('restaurar')==='1'){ls('restaurar','');setTimeout(restaurar,600)}});
 })();
 </script>
+    <script>/* clique antes do script principal carregar: ignora em vez de erro+recarga */
+    document.addEventListener('click',function(e){if(window.__appPronto)return;var t=e.target&&e.target.closest?e.target.closest('[onclick]'):null;if(t){e.preventDefault();e.stopPropagation()}},true);</script>
 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -2535,7 +2537,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <strong>ℹ️ Observação:</strong> Clique nos botões acima para acessar os sites das concessionárias. As credenciais são copiadas automaticamente ao clicar.
             </div>
             
-            <button class="utility-config-btn" onclick="openUtilityConfigModal()">
+            <button class="utility-config-btn" onclick="window.openUtilityConfigModal&&openUtilityConfigModal()">
                 ⚙️ Configurar Links e Credenciais
             </button>
         </div>
@@ -3256,7 +3258,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 `Cor da caixa na foto: ${corTexto}\n\n` +
                 `Segue a foto do quadro com sua caixa destacada em ${corTexto}. 📸`;
 
-            const waDigits = (tenant.phone || '').replace(/\D/g, '');
+            const waDigits = waDigitsInquilino(tenant);
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
@@ -3354,7 +3356,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 `Cor do hidrômetro na foto: ${corTexto}\n\n` +
                 `Segue a foto do quadro de água com o seu hidrômetro destacado em ${corTexto}. 📸`;
 
-            const waDigits = (tenant.phone || '').replace(/\D/g, '');
+            const waDigits = waDigitsInquilino(tenant);
             const waUrl = waDigits ? `https://wa.me/${waDigits}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
 
             try {
@@ -3905,7 +3907,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         function openWaterWhatsApp() {
-            const digits = (utilityConfig.waterWhatsApp || '').replace(/\D/g, '');
+            let digits = (utilityConfig.waterWhatsApp || '').replace(/\D/g, '');
+            if (digits.length === 10 || digits.length === 11) digits = '55' + digits;
             if (!digits) {
                 showNotification('warning', 'WhatsApp não configurado', 'Cadastre o número do WhatsApp da Saneago nas configurações');
                 return;
@@ -3915,7 +3918,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         function openEnergyWhatsApp() {
-            const digits = (utilityConfig.energyWhatsApp || '').replace(/\D/g, '');
+            let digits = (utilityConfig.energyWhatsApp || '').replace(/\D/g, '');
+            if (digits.length === 10 || digits.length === 11) digits = '55' + digits;
             if (!digits) {
                 showNotification('warning', 'WhatsApp não configurado', 'Cadastre o número do WhatsApp da Equatorial nas configurações');
                 return;
@@ -5497,11 +5501,12 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         function clearCalcHistory() {
-            if (!confirm('Apagar todo o histórico de somas da calculadora?')) return;
-            calcHistory = [];
-            localStorage.setItem('aa_calcHistory', JSON.stringify(calcHistory));
-            renderCalcHistory();
-            showNotification('success', 'Histórico Limpo', 'O histórico de cálculos foi apagado');
+            showConfirm('⚠️ Confirmação', 'Apagar todo o histórico de somas da calculadora?', function() {
+                calcHistory = [];
+                localStorage.setItem('aa_calcHistory', JSON.stringify(calcHistory));
+                renderCalcHistory();
+                showNotification('success', 'Histórico Limpo', 'O histórico de cálculos foi apagado');
+            });
         }
 
         function showCalcTab(tab) {
@@ -6545,20 +6550,16 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         // Excluir mês do histórico
         function deleteHistoryMonth(monthKey) {
-            if (!confirm(`⚠️ Excluir registro de ${getMonthName(monthKey)}?\n\nEsta ação não pode ser desfeita.`)) {
-                return;
-            }
-            
-            const tenantId = currentHistoryTenantId;
-            if (monthlyHistory[tenantId] && monthlyHistory[tenantId][monthKey]) {
-                delete monthlyHistory[tenantId][monthKey];
-                saveData();
-                
-                const tenant = tenants.find(t => t.id === tenantId);
-                renderHistoryModal(tenant);
-                
-                showNotification('success', 'Excluído', 'Registro removido do histórico');
-            }
+            showConfirm('⚠️ Confirmação', `Excluir registro de ${getMonthName(monthKey)}?\n\nEsta ação não pode ser desfeita.`, function() {
+                const tenantId = currentHistoryTenantId;
+                if (monthlyHistory[tenantId] && monthlyHistory[tenantId][monthKey]) {
+                    delete monthlyHistory[tenantId][monthKey];
+                    saveData();
+                    const tenant = tenants.find(t => t.id === tenantId);
+                    renderHistoryModal(tenant);
+                    showNotification('success', 'Excluído', 'Registro removido do histórico');
+                }
+            });
         }
         
         // Gerenciamento de inquilinos
@@ -6761,7 +6762,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const aviso = quitaAoExcluir
                 ? `\n\nComo o aluguel (${formatBRL(base)}) já foi pago, ${tenant.name} será marcado como PAGO.`
                 : `\n\nO inquilino continuará devendo ${formatBRL(Math.max(0, base - jaPago))} de aluguel.`;
-            if (!confirm(`🗑️ EXCLUIR JUROS\n\nRemover os juros de ${formatBRL(calc.interestFull)} de ${tenant.name}? (use quando ele pagar os juros ou se você quiser dispensar)${aviso}`)) return;
+            showConfirm('🗑️ Excluir juros', `Remover os juros de ${formatBRL(calc.interestFull)} de ${tenant.name}? (use quando ele pagar os juros ou se você quiser dispensar)${aviso}`, function() {
 
             tenant.interestWaived = true;
             const novoCalc = calculateInterest(tenant);
@@ -6775,6 +6776,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 renderTenants();
                 showNotification('success', 'Juros excluídos', `${tenant.name}: juros removidos da cobrança`);
             }
+            });
         }
 
         function restaurarJuros(id) {
@@ -6830,9 +6832,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
                 if (tenant.phone) {
                     setTimeout(() => {
-                        if (confirm(`Enviar confirmação de pagamento parcial para ${tenant.name} pelo WhatsApp?`)) {
+                        showConfirm('💬 WhatsApp', `Enviar confirmação de pagamento parcial para ${tenant.name} pelo WhatsApp?`, function() {
                             enviarConfirmacaoPagamentoParcial(id, valorPago, restanteAtualizado);
-                        }
+                        });
                     }, 300);
                 }
             }
@@ -6898,7 +6900,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 showNotification('success', 'Inquilinos Adicionados', `+${tempQuantity - currentLength} novos inquilinos`);
             } else if (tempQuantity < currentLength) {
                 const removed = currentLength - tempQuantity;
-                if (confirm(`⚠️ Atenção!\n\nIsso removerá ${removed} inquilino(s) permanentemente.\nDeseja continuar?`)) {
+                showConfirm('⚠️ Atenção!', `Isso removerá ${removed} inquilino(s) permanentemente.\nDeseja continuar?`, function() {
                     // Remover do array
                     tenants = tenants.slice(0, tempQuantity);
                     // Renumerar IDs
@@ -6914,9 +6916,11 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     monthlyHistory = newHistory;
                     
                     showNotification('warning', 'Inquilinos Removidos', `${removed} inquilino(s) removido(s)`);
-                } else {
-                    return;
-                }
+                    saveData();
+                    renderTenants();
+                    closeQuantityModal();
+                });
+                return;
             } else {
                 closeQuantityModal();
                 return;
@@ -6939,7 +6943,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             }
             
             const lastTenant = tenants[tenants.length - 1];
-            if (confirm(`Remover o último inquilino?\n\n${lastTenant.name} (Apt ${lastTenant.id})\n\nEsta ação não pode ser desfeita.`)) {
+            showConfirm('⚠️ Confirmação', `Remover o último inquilino?\n\n${lastTenant.name} (Apt ${lastTenant.id})\n\nEsta ação não pode ser desfeita.`, function() {
                 // Remover histórico
                 delete monthlyHistory[lastTenant.id];
                 
@@ -6947,7 +6951,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 saveData();
                 renderTenants();
                 showNotification('success', 'Removido', 'Último inquilino removido');
-            }
+            });
         }
         
         function confirmDeleteTenant(id) {
@@ -6956,7 +6960,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const tenant = tenants.find(t => t.id === id);
             if (!tenant) return;
             
-            if (confirm(`⚠️ Remover Inquilino?\n\n${tenant.name} (Apt ${id})\n\nEsta ação não pode ser desfeita.`)) {
+            showConfirm('⚠️ Confirmação', `Remover Inquilino?\n\n${tenant.name} (Apt ${id})\n\nEsta ação não pode ser desfeita.`, function() {
                 // Remover histórico
                 delete monthlyHistory[id];
                 
@@ -6977,7 +6981,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 saveData();
                 renderTenants();
                 showNotification('success', 'Removido', 'Inquilino removido com sucesso');
-            }
+            });
         }
         
         function showQuickAdd() {
@@ -7188,9 +7192,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             // Oferece enviar confirmação/recibo pelo WhatsApp
             if (tenant.phone) {
                 setTimeout(() => {
-                    if (confirm(`Enviar confirmação de pagamento para ${tenant.name} pelo WhatsApp?`)) {
+                    showConfirm('💬 WhatsApp', `Enviar confirmação de pagamento para ${tenant.name} pelo WhatsApp?`, function() {
                         enviarConfirmacaoPagamento(id, totalPaidAmount, todayStr);
-                    }
+                    });
                 }, 300);
             }
         }
@@ -7701,6 +7705,44 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         window.addEventListener('beforeunload', () => {
             saveData();
         });
+        /* ===== AUTO-ATUALIZAÇÃO SEM CACHE =====
+           Sem isto o celular ficava na cópia velha do cache (GitHub Pages
+           manda max-age) e a versão nova nunca chegava. Confere o marcador
+           a cada 90s e navega para ?v=<nova>&cb=<hora>, URL que o cache
+           nunca viu. 1 tentativa/2min por versão; não interrompe digitação
+           nem modal aberto (pega no próximo ciclo). */
+        (function autoAtualizarAluguel() {
+            var MARCADOR = /ALUGUEL4-ASSINATURA-VERSAO:\s*([^\s<]+)/;
+            var atual = (document.documentElement.innerHTML.match(MARCADOR) || [])[1] || '';
+            try {
+                var qv = new URLSearchParams(location.search).get('v');
+                if (qv && qv === atual) {
+                    history.replaceState(null, '', location.pathname);
+                    sessionStorage.removeItem('aluguel_upd_alvo');
+                }
+            } catch (e) {}
+            async function checar() {
+                try {
+                    var a = document.activeElement;
+                    if (a && ['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName)) return;
+                    if (document.querySelector('.confirm-modal.show, .modal.show, .config-modal.show, .add-modal.show, .history-modal.show, .utility-modal.show')) return;
+                    var t = await (await fetch(location.pathname + '?cb=' + Date.now(), { cache: 'no-store' })).text();
+                    var m = t.match(MARCADOR);
+                    if (!m || !atual || m[1] === atual) return;
+                    var alvo = '', ts = 0;
+                    try { alvo = sessionStorage.getItem('aluguel_upd_alvo') || ''; ts = +sessionStorage.getItem('aluguel_upd_ts') || 0; } catch (e) {}
+                    if (alvo === m[1] && Date.now() - ts < 120000) return;
+                    try {
+                        sessionStorage.setItem('aluguel_upd_alvo', m[1]);
+                        sessionStorage.setItem('aluguel_upd_ts', String(Date.now()));
+                    } catch (e) {}
+                    location.replace(location.pathname + '?v=' + encodeURIComponent(m[1]) + '&cb=' + Date.now());
+                } catch (e) {}
+            }
+            setTimeout(checar, 5000);
+            setInterval(checar, 90000);
+        })();
+        window.__appPronto = true;
     </script>
 </body>    <!-- MODAL DE ÁGUA INDIVIDUAL POR INQUILINO -->
     <div class="utility-modal" id="tenantWaterModal">
