@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-16-auditoria-cache-confirm -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-24-admin-persistente -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -3558,6 +3558,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         let utilityConfig = JSON.parse(localStorage.getItem('aa_utilityConfig')) || {...BACKUP_DATA.utilityConfig};
         if (utilityConfig.energyLink && utilityConfig.energyLink.includes('pagamento-de-faturas')) { utilityConfig.energyLink = 'https://go.equatorialenergia.com.br/'; try { localStorage.setItem('aa_utilityConfig', JSON.stringify(utilityConfig)); } catch(e) {} }
         let isAdmin = false;
+        try { isAdmin = localStorage.getItem('aa_adminAberto') === '1'; } catch (e) {}
         let tenantStatusFilter = 'all';
         let tempQuantity = 12;
         let deferredPrompt = null;
@@ -7077,6 +7078,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function toggleAdmin() {
             isAdmin = !isAdmin;
+            try { if (isAdmin) localStorage.setItem('aa_adminAberto', '1'); else localStorage.removeItem('aa_adminAberto'); } catch (e) {}
             const toggle = document.getElementById('adminToggle');
             const controls = document.getElementById('adminControls');
             
@@ -7691,7 +7693,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         // Se a assinatura já está bloqueada no local, não mostra os inquilinos antes.
         try {
             try { const _lic = JSON.parse(localStorage.getItem('aa_licenca') || 'null'); if (_lic) licenca = { inicio: _lic.inicio || null, pagoAte: _lic.pagoAte || null }; } catch (e) {}
-            if (assinaturaStatus() !== 'bloqueado') { updateUtilityDisplays(); renderTenants(); updateLiveClocks(); }
+            if (assinaturaStatus() !== 'bloqueado') { if (isAdmin) { var _t=document.getElementById('adminToggle'); if(_t)_t.classList.add('active'); var _c=document.getElementById('adminControls'); if(_c)_c.classList.add('show'); } updateUtilityDisplays(); renderTenants(); updateCredentialVisibility(); updateLiveClocks(); }
         } catch (e) {}
         document.addEventListener('DOMContentLoaded', () => {
             updateUtilityDisplays();
