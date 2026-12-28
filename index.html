@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-24-admin-persistente -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-28-confirmar-excluir-alterar -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -1183,6 +1183,12 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         .confirm-modal.show {
             display: flex;
+        }
+        #confirmMessage {
+            overflow-wrap: anywhere;
+            max-height: 55vh;
+            overflow-y: auto;
+            text-align: left;
         }
         
         .modal-box {
@@ -3409,13 +3415,24 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         let fotoAlvoPendente = null; // {tipo, tenantId} | {tipo, aplicarTodos:true} | null (null = foto padrão/global)
         function trocarFotoInquilino(tipo, tenantId) {
             if (!isAdmin) { requestAdminAccess(); return; }
-            fotoAlvoPendente = { tipo: tipo, tenantId: tenantId };
-            document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+            var abrir = function() {
+                fotoAlvoPendente = { tipo: tipo, tenantId: tenantId };
+                document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+            };
+            if (fotoPropriaInquilino(tipo, tenantId)) {
+                showConfirm('✏️ Trocar foto?', 'Este inquilino já tem foto individual do quadro de ' + (tipo === 'agua' ? 'água' : 'energia') + '.\n\nTrocar pela foto nova? A atual será substituída.', abrir);
+            } else abrir();
         }
         function trocarFotoPadrao(tipo) {
             if (!isAdmin) { requestAdminAccess(); return; }
-            fotoAlvoPendente = null;
-            document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+            var abrir = function() {
+                fotoAlvoPendente = null;
+                document.getElementById(tipo === 'agua' ? 'inputFotoAgua' : 'inputFotoEnergia').click();
+            };
+            var atual = tipo === 'agua' ? fotoAguaCustom() : fotoEnergiaCustom();
+            if (atual) {
+                showConfirm('✏️ Trocar foto?', 'Já existe uma foto padrão do quadro de ' + (tipo === 'agua' ? 'água' : 'energia') + '.\n\nTrocar pela foto nova? A atual será substituída.', abrir);
+            } else abrir();
         }
         function aplicarFotoATodos(tipo) {
             if (!isAdmin) { requestAdminAccess(); return; }
@@ -3426,10 +3443,13 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         function removerFotoInquilino(tipo, tenantId) {
             if (!isAdmin) { requestAdminAccess(); return; }
-            if (fotosInquilinos[tenantId]) { fotosInquilinos[tenantId][tipo] = null; }
-            salvarFotosInquilinos();
-            showNotification('success', 'Foto do quadro', 'Foto individual removida. O inquilino volta a mostrar a foto padrão.');
-            renderTenants();
+            showConfirm('🗑️ Remover foto?', 'Excluir a foto individual do quadro de ' + (tipo === 'agua' ? 'água' : 'energia') + ' deste inquilino?\n\nEle volta a mostrar a foto padrão.', function() {
+                if (fotosInquilinos[tenantId]) { fotosInquilinos[tenantId][tipo] = null; }
+                salvarFotosInquilinos();
+                showNotification('success', 'Foto do quadro', 'Foto individual removida. O inquilino volta a mostrar a foto padrão.');
+                renderTenants();
+                try { salvarFotosInquilinosNaNuvem(); } catch (e) {}
+            });
         }
         function trocarFotoQuadro(tipo, input) {
             const file = input && input.files && input.files[0];
@@ -3472,9 +3492,13 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             input.value = '';
         }
         function restaurarFotoQuadro(tipo) {
-            try { localStorage.removeItem(tipo === 'agua' ? 'aa_fotoAgua' : 'aa_fotoEnergia'); } catch (e) {}
-            showNotification('success', 'Foto do quadro', 'Foto padrão restaurada.');
-            renderTenants();
+            if (!isAdmin) { requestAdminAccess(); return; }
+            showConfirm('🗑️ Restaurar foto padrão?', 'Excluir a foto atual do quadro de ' + (tipo === 'agua' ? 'água' : 'energia') + ' e voltar para a foto padrão?', function() {
+                try { localStorage.removeItem(tipo === 'agua' ? 'aa_fotoAgua' : 'aa_fotoEnergia'); } catch (e) {}
+                showNotification('success', 'Foto do quadro', 'Foto padrão restaurada.');
+                renderTenants();
+                try { salvarFotosNaNuvem(); } catch (e) {}
+            });
         }
         function mapaPainelCustom() {
             try { return JSON.parse(localStorage.getItem('aa_painelMapa') || '{}'); } catch (e) { return {}; }
@@ -3941,7 +3965,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 value = utilityConfig.senha;
                 label = 'Senha';
             } else if (type === 'nascimento') {
-                value = utilityConfig.birthDate || DEFAULT_UTILITY_CONFIG.birthDate;
+                value = (utilityConfig.birthDate != null ? utilityConfig.birthDate : DEFAULT_UTILITY_CONFIG.birthDate);
                 label = 'Data de Nascimento';
             }
             
@@ -3959,13 +3983,36 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             });
         }
         
+
+        // ===== CONFIRMAR ANTES DE EXCLUIR OU ALTERAR =====
+        // Toda exclusão/alteração de número ou dado salvo passa por aqui:
+        // mostra antes -> depois (ou EXCLUIR) no modal do próprio site e só
+        // aplica no "Sim". No "Não", nada muda e a tela continua como estava.
+        function valorParaConfirmacao(v, mascarar) {
+            if (v === null || v === undefined || String(v).trim() === '') return '(vazio)';
+            if (mascarar) return '••••••';
+            return escapeHtmlAluguel(String(v));
+        }
+        function confirmarAlteracoes(titulo, alteracoes, aplicar, semAlteracao) {
+            var reais = (alteracoes || []).filter(function(a) {
+                return String(a.antes == null ? '' : a.antes).trim() !== String(a.depois == null ? '' : a.depois).trim();
+            });
+            if (!reais.length) { if (semAlteracao) semAlteracao(); return; }
+            var linhas = reais.map(function(a) {
+                var vazioDepois = String(a.depois == null ? '' : a.depois).trim() === '';
+                if (vazioDepois) return '🗑️ <strong>EXCLUIR ' + escapeHtmlAluguel(a.rotulo) + '</strong>: ' + valorParaConfirmacao(a.antes, a.mascarar);
+                return '✏️ <strong>' + escapeHtmlAluguel(a.rotulo) + '</strong>: ' + valorParaConfirmacao(a.antes, a.mascarar) + ' → ' + valorParaConfirmacao(a.depois, a.mascarar);
+            });
+            showConfirm(titulo, linhas.join('<br>') + '<br><br>Tem certeza que deseja ' + (reais.some(function(a) { return String(a.depois == null ? '' : a.depois).trim() === ''; }) ? 'excluir/alterar' : 'alterar') + '?', aplicar);
+        }
+
         function openUtilityConfigModal() {
             if (!isAdmin) { requestAdminAccess(); return; }
             document.getElementById('configWaterLink').value = utilityConfig.waterLink;
             document.getElementById('configEnergyLink').value = utilityConfig.energyLink;
             document.getElementById('configCpf').value = utilityConfig.cpf;
             document.getElementById('configSenha').value = utilityConfig.senha;
-            document.getElementById('configBirthDate').value = utilityConfig.birthDate || DEFAULT_UTILITY_CONFIG.birthDate;
+            document.getElementById('configBirthDate').value = (utilityConfig.birthDate != null ? utilityConfig.birthDate : DEFAULT_UTILITY_CONFIG.birthDate);
             document.getElementById('configWaterWhatsApp').value = formatWhatsAppDisplay(utilityConfig.waterWhatsApp);
             document.getElementById('configEnergyWhatsApp').value = formatWhatsAppDisplay(utilityConfig.energyWhatsApp);
             document.getElementById('utilityConfigModal').classList.add('show');
@@ -3977,22 +4024,35 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function saveUtilityConfig() {
             if (!isAdmin) { return; }
-            utilityConfig.waterLink = document.getElementById('configWaterLink').value || DEFAULT_UTILITY_CONFIG.waterLink;
-            utilityConfig.energyLink = document.getElementById('configEnergyLink').value || DEFAULT_UTILITY_CONFIG.energyLink;
-            utilityConfig.cpf = document.getElementById('configCpf').value || DEFAULT_UTILITY_CONFIG.cpf;
-            utilityConfig.senha = document.getElementById('configSenha').value || DEFAULT_UTILITY_CONFIG.senha;
-            utilityConfig.birthDate = document.getElementById('configBirthDate').value.trim() || DEFAULT_UTILITY_CONFIG.birthDate;
-            const waterWhatsRaw = document.getElementById('configWaterWhatsApp').value.replace(/\D/g, '');
-            const energyWhatsRaw = document.getElementById('configEnergyWhatsApp').value.replace(/\D/g, '');
-            utilityConfig.waterWhatsApp = waterWhatsRaw || DEFAULT_UTILITY_CONFIG.waterWhatsApp;
-            utilityConfig.energyWhatsApp = energyWhatsRaw || DEFAULT_UTILITY_CONFIG.energyWhatsApp;
-            
-            localStorage.setItem('aa_utilityConfig', JSON.stringify(utilityConfig));
-            updateUtilityDisplays();
-            closeUtilityConfigModal();
-            showNotification('success', 'Configurações Salvas!', 'Links e credenciais atualizados');
+            var novos = {
+                waterLink: document.getElementById('configWaterLink').value.trim(),
+                energyLink: document.getElementById('configEnergyLink').value.trim(),
+                cpf: document.getElementById('configCpf').value.trim(),
+                senha: document.getElementById('configSenha').value,
+                birthDate: document.getElementById('configBirthDate').value.trim(),
+                waterWhatsApp: document.getElementById('configWaterWhatsApp').value.replace(/\D/g, ''),
+                energyWhatsApp: document.getElementById('configEnergyWhatsApp').value.replace(/\D/g, '')
+            };
+            confirmarAlteracoes('⚠️ Confirmar utilidades', [
+                { rotulo: 'Link da água', antes: utilityConfig.waterLink, depois: novos.waterLink },
+                { rotulo: 'Link da energia', antes: utilityConfig.energyLink, depois: novos.energyLink },
+                { rotulo: 'CPF do titular', antes: utilityConfig.cpf, depois: novos.cpf, mascarar: true },
+                { rotulo: 'Senha da concessionária', antes: utilityConfig.senha, depois: novos.senha, mascarar: true },
+                { rotulo: 'Nascimento do titular', antes: utilityConfig.birthDate, depois: novos.birthDate },
+                { rotulo: 'WhatsApp da água', antes: utilityConfig.waterWhatsApp, depois: novos.waterWhatsApp },
+                { rotulo: 'WhatsApp da energia', antes: utilityConfig.energyWhatsApp, depois: novos.energyWhatsApp }
+            ], function() {
+                Object.assign(utilityConfig, novos);
+                saveData();
+                updateUtilityDisplays();
+                closeUtilityConfigModal();
+                showNotification('success', 'Configurações Salvas!', 'Links e credenciais atualizados');
+            }, function() {
+                closeUtilityConfigModal();
+                showNotification('info', 'Nada mudou', 'As configurações de utilidades continuam as mesmas');
+            });
         }
-        
+
         // Credenciais das concessionarias so aparecem no modo admin
         function updateCredentialVisibility() {
             var disp = isAdmin ? '' : 'none';
@@ -4004,19 +4064,19 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
         function updateUtilityDisplays() {
             // Atualiza CPF formatado
-            const cpfFormatted = utilityConfig.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+            const cpfFormatted = (utilityConfig.cpf || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
             document.getElementById('displayCpf').textContent = cpfFormatted;
             document.getElementById('waterModalCpf').textContent = cpfFormatted;
             document.getElementById('energyModalCpf').textContent = cpfFormatted;
             
             // Atualiza senha mascarada
-            const senhaMasked = '•'.repeat(utilityConfig.senha.length);
+            const senhaMasked = '•'.repeat((utilityConfig.senha || '').length);
             document.getElementById('displaySenha').textContent = senhaMasked;
             document.getElementById('waterModalSenha').textContent = senhaMasked;
             document.getElementById('energyModalSenha').textContent = senhaMasked;
 
             // Atualiza data de nascimento do titular
-            const birthDisplay = utilityConfig.birthDate || DEFAULT_UTILITY_CONFIG.birthDate;
+            const birthDisplay = (utilityConfig.birthDate != null ? utilityConfig.birthDate : DEFAULT_UTILITY_CONFIG.birthDate);
             ['displayNasc','waterModalNasc','energyModalNasc'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = birthDisplay;
@@ -4067,30 +4127,44 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function saveTenantWaterAccount() {
             if (!currentTenantUtilityId) return;
-            
-            const tenant = tenants.find(t => t.id === currentTenantUtilityId);
-            if (tenant) {
-                tenant.waterAccount = document.getElementById('tenantWaterAccount').value;
-                tenant.waterApartment = document.getElementById('tenantWaterApartment').value;
+            var tenantId = currentTenantUtilityId;
+            const tenant = tenants.find(t => t.id === tenantId);
+            if (!tenant) { closeTenantWaterModal(); return; }
+            var novaConta = document.getElementById('tenantWaterAccount').value.trim();
+            var novaCasa = document.getElementById('tenantWaterApartment').value.trim();
+            confirmarAlteracoes('⚠️ Confirmar conta de água', [
+                { rotulo: 'Número da conta de água de ' + tenant.name, antes: tenant.waterAccount, depois: novaConta },
+                { rotulo: 'Número da casa (conta de água) de ' + tenant.name, antes: tenant.waterApartment, depois: novaCasa }
+            ], function() {
+                tenant.waterAccount = novaConta;
+                tenant.waterApartment = novaCasa;
+                if (tenant.waterAccount) localStorage.setItem(`tenantWaterAccount_${tenant.id}`, tenant.waterAccount);
+                else localStorage.removeItem(`tenantWaterAccount_${tenant.id}`);
                 saveData();
                 renderTenants();
                 showNotification('success', 'Conta Salva!', 'Número da conta de água atualizado');
-            }
-            closeTenantWaterModal();
+                closeTenantWaterModal();
+            }, function() { closeTenantWaterModal(); });
         }
         
         function saveTenantEnergyAccount() {
             if (!currentTenantUtilityId) return;
-            
-            const tenant = tenants.find(t => t.id === currentTenantUtilityId);
-            if (tenant) {
-                tenant.energyAccount = document.getElementById('tenantEnergyAccount').value;
-                tenant.energyApartment = document.getElementById('tenantEnergyApartment').value;
+            var tenantId = currentTenantUtilityId;
+            const tenant = tenants.find(t => t.id === tenantId);
+            if (!tenant) { closeTenantEnergyModal(); return; }
+            var novaConta = document.getElementById('tenantEnergyAccount').value.trim();
+            var novaCasa = document.getElementById('tenantEnergyApartment').value.trim();
+            confirmarAlteracoes('⚠️ Confirmar conta de energia (UC)', [
+                { rotulo: 'Número da conta de energia (UC) de ' + tenant.name, antes: tenant.energyAccount, depois: novaConta },
+                { rotulo: 'Número da casa (conta de energia (UC)) de ' + tenant.name, antes: tenant.energyApartment, depois: novaCasa }
+            ], function() {
+                tenant.energyAccount = novaConta;
+                tenant.energyApartment = novaCasa;
                 saveData();
                 renderTenants();
-                showNotification('success', 'Conta Salva!', 'Número da conta de energia atualizado');
-            }
-            closeTenantEnergyModal();
+                showNotification('success', 'Conta Salva!', 'Número da conta de energia (UC) atualizado');
+                closeTenantEnergyModal();
+            }, function() { closeTenantEnergyModal(); });
         }
         
         function accessTenantWaterLink() {
@@ -4286,8 +4360,11 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (!isAdmin) { requestAdminAccess(); return; }
             var r = faturaOrdenada(tipo, indice);
             if (!r) return;
-            r.fatura.paga = !r.fatura.paga;
-            saveData(); renderFaturasCasa(tipo); renderTenants();
+            showConfirm(r.fatura.paga ? '↩️ Reabrir fatura?' : '✅ Marcar fatura como paga?',
+                (r.fatura.paga ? 'Reabrir' : 'Marcar como paga') + ' a fatura ' + (r.fatura.referencia || '') + ' de ' + fmtBRL(r.fatura.valor) + ' desta casa?', function() {
+                    r.fatura.paga = !r.fatura.paga;
+                    saveData(); renderFaturasCasa(tipo); renderTenants();
+                });
         }
         function excluirFaturaCasa(tipo, indice) {
             if (!isAdmin) { requestAdminAccess(); return; }
@@ -4520,8 +4597,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         function updateTenantUtilityDisplays() {
-            const cpfFormatted = utilityConfig.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
-            const senhaMasked = '•'.repeat(utilityConfig.senha.length);
+            const cpfFormatted = (utilityConfig.cpf || '').replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+            const senhaMasked = '•'.repeat((utilityConfig.senha || '').length);
             
             // Atualiza displays nos modais individuais
             const waterCpfEl = document.getElementById('tenantWaterModalCpf');
@@ -4534,7 +4611,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (energyCpfEl) energyCpfEl.textContent = cpfFormatted;
             if (energySenhaEl) energySenhaEl.textContent = senhaMasked;
 
-            const tBirth = utilityConfig.birthDate || DEFAULT_UTILITY_CONFIG.birthDate;
+            const tBirth = (utilityConfig.birthDate != null ? utilityConfig.birthDate : DEFAULT_UTILITY_CONFIG.birthDate);
             ['tenantWaterModalNasc','tenantEnergyModalNasc'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.textContent = tBirth;
@@ -5131,7 +5208,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 `💧 Água${waterNum ? ' (' + waterNum + ')' : ''}${waterAccount ? ' - Nº conta: ' + waterAccount : ''}: ${waterLink}\n` +
                 `👤 CPF de acesso: ${cpfFormatted}\n` +
                 `🔑 Senha de acesso: ${senha}\n` +
-                `🎂 Data de nascimento do titular: ${(utilityConfig.birthDate || DEFAULT_UTILITY_CONFIG.birthDate).replace(/\D/g, '')}\n\n` +
+                `🎂 Data de nascimento do titular: ${((utilityConfig.birthDate != null ? utilityConfig.birthDate : DEFAULT_UTILITY_CONFIG.birthDate)).replace(/\D/g, '')}\n\n` +
                 `💬 *Atendimento WhatsApp:*\n` +
                 (energyWhatsLink ? `⚡ Equatorial: ${energyWhatsDisplay} - ${energyWhatsLink}\n` : '') +
                 (waterWhatsLink ? `💧 Saneago: ${waterWhatsDisplay} - ${waterWhatsLink}\n` : '');
@@ -6494,27 +6571,28 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 showNotification('warning', 'Erro', 'Registro não encontrado');
                 return;
             }
-            
+            const atual = monthlyHistory[tenantId][monthKey];
             const paidDate = document.getElementById(`editPaidDate-${monthKey}`).value;
             const lateDays = parseInt(document.getElementById(`editLateDays-${monthKey}`).value) || 0;
             const totalPaid = parseFloat(document.getElementById(`editTotalPaid-${monthKey}`).value) || 0;
-            
-            monthlyHistory[tenantId][monthKey] = {
-                ...monthlyHistory[tenantId][monthKey],
-                paidDate: paidDate,
-                lateDays: lateDays,
-                totalPaid: totalPaid,
-                status: totalPaid > 0 ? 'paid' : 'pending',
-                editedAt: new Date().toISOString()
-            };
-            
-            saveData();
-            
-            // Recarregar o modal
-            const tenant = tenants.find(t => t.id === tenantId);
-            renderHistoryModal(tenant);
-            
-            showNotification('success', 'Atualizado!', 'Histórico editado com sucesso');
+            confirmarAlteracoes('⚠️ Confirmar histórico', [
+                { rotulo: 'Data do pagamento', antes: atual.paidDate, depois: paidDate },
+                { rotulo: 'Dias de atraso', antes: atual.lateDays || 0, depois: lateDays },
+                { rotulo: 'Total pago (R$)', antes: atual.totalPaid || 0, depois: totalPaid }
+            ], function() {
+                monthlyHistory[tenantId][monthKey] = {
+                    ...atual,
+                    paidDate: paidDate,
+                    lateDays: lateDays,
+                    totalPaid: totalPaid,
+                    status: totalPaid > 0 ? 'paid' : 'pending',
+                    editedAt: new Date().toISOString()
+                };
+                saveData();
+                const tenant = tenants.find(t => t.id === tenantId);
+                renderHistoryModal(tenant);
+                showNotification('success', 'Atualizado!', 'Histórico editado com sucesso');
+            });
         }
         
         // Alterna o status de um mês específico no histórico (Pago <-> Pendente).
@@ -6527,6 +6605,15 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 return;
             }
             
+            const entry = monthlyHistory[tenantId][monthKey];
+            showConfirm(entry.status === 'paid' ? '⏳ Marcar como pendente?' : '✅ Marcar como pago?',
+                entry.status === 'paid'
+                    ? 'Marcar ' + getMonthName(monthKey) + ' como PENDENTE?\n\nA data e o valor pagos deste mês serão apagados do registro.'
+                    : 'Marcar ' + getMonthName(monthKey) + ' como PAGO hoje?',
+                function() { alternarStatusMesConfirmado(monthKey); });
+        }
+        function alternarStatusMesConfirmado(monthKey) {
+            const tenantId = currentHistoryTenantId;
             const entry = monthlyHistory[tenantId][monthKey];
             if (entry.status === 'paid') {
                 entry.status = 'pending';
@@ -6729,27 +6816,34 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 showNotification('warning', 'Valor inválido', 'Informe um valor de juros válido (0 ou maior).');
                 return;
             }
-            tenant.interestOverride = Math.round(novo * 100) / 100;
-            tenant.interestWaived = false;
-            const novoCalc = calculateInterest(tenant);
-            tenant.interestAmount = novoCalc.interest;
-            tenant.totalAmount = novoCalc.total;
-            saveData();
-            renderTenants();
-            showNotification('success', 'Juros editado', `${tenant.name}: juros agora ${formatBRL(novoCalc.interest)}`);
+            var novoJuros = Math.round(novo * 100) / 100;
+            confirmarAlteracoes('⚠️ Confirmar juros', [
+                { rotulo: 'Juros de ' + tenant.name + ' (R$)', antes: calc.interestFull.toFixed(2), depois: novoJuros.toFixed(2) }
+            ], function() {
+                tenant.interestOverride = novoJuros;
+                tenant.interestWaived = false;
+                const novoCalc = calculateInterest(tenant);
+                tenant.interestAmount = novoCalc.interest;
+                tenant.totalAmount = novoCalc.total;
+                saveData();
+                renderTenants();
+                showNotification('success', 'Juros editado', `${tenant.name}: juros agora ${formatBRL(novoCalc.interest)}`);
+            });
         }
 
         function restaurarJurosAutomatico(id) {
             if (!isAdmin) { requestAdminAccess(); return; }
             const tenant = tenants.find(t => t.id === id);
             if (!tenant) return;
-            tenant.interestOverride = null;
-            const calc = calculateInterest(tenant);
-            tenant.interestAmount = calc.interest;
-            tenant.totalAmount = calc.total;
-            saveData();
-            renderTenants();
-            showNotification('success', 'Juros automático', `${tenant.name}: juros voltou ao cálculo automático`);
+            showConfirm('🔄 Juros automático?', 'Apagar o juros editado de ' + tenant.name + '?', function() {
+                tenant.interestOverride = null;
+                const calc = calculateInterest(tenant);
+                tenant.interestAmount = calc.interest;
+                tenant.totalAmount = calc.total;
+                saveData();
+                renderTenants();
+                showNotification('success', 'Juros automático', `${tenant.name}: juros voltou ao cálculo automático`);
+            });
         }
 
         function excluirJuros(id) {
@@ -6784,13 +6878,15 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (!isAdmin) { requestAdminAccess(); return; }
             const tenant = tenants.find(t => t.id === id);
             if (!tenant) return;
-            tenant.interestWaived = false;
-            const calc = calculateInterest(tenant);
-            tenant.interestAmount = calc.interest;
-            tenant.totalAmount = calc.total;
-            saveData();
-            renderTenants();
-            showNotification('success', 'Juros restaurados', `${tenant.name}: juros voltaram a ser cobrados`);
+            showConfirm('↩️ Restaurar juros?', 'Voltar a cobrar os juros de ' + tenant.name + '?', function() {
+                tenant.interestWaived = false;
+                const calc = calculateInterest(tenant);
+                tenant.interestAmount = calc.interest;
+                tenant.totalAmount = calc.total;
+                saveData();
+                renderTenants();
+                showNotification('success', 'Juros restaurados', `${tenant.name}: juros voltaram a ser cobrados`);
+            });
         }
 
         function confirmarPagamento() {
@@ -7110,19 +7206,31 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         
         function saveConfig() {
-            config.dailyRate = parseFloat(document.getElementById('configDailyRate').value) || 0.5;
-            config.maxRate = parseFloat(document.getElementById('configMaxRate').value) || 20;
-            config.defaultRent = parseFloat(document.getElementById('configDefaultRent').value) || 1500;
-            config.dueDay = parseInt(document.getElementById('configDueDay').value) || 5;
-            config.resendDays = parseInt(document.getElementById('configResendDays').value) || 5;
-            config.accumulateMonthlyRent = document.getElementById('configAccumulateToggle').classList.contains('active');
-            config.reminderDaysBefore = parseInt(document.getElementById('configReminderDays').value);
-            if (isNaN(config.reminderDaysBefore)) config.reminderDaysBefore = 3;
-            
-            saveData();
-            closeConfigModal();
-            showNotification('success', 'Configurações Salvas', 'Alterações aplicadas!');
-            checkLatePayments();
+            var novos = {
+                dailyRate: parseFloat(document.getElementById('configDailyRate').value) || 0.5,
+                maxRate: parseFloat(document.getElementById('configMaxRate').value) || 20,
+                defaultRent: parseFloat(document.getElementById('configDefaultRent').value) || 1500,
+                dueDay: parseInt(document.getElementById('configDueDay').value) || 5,
+                resendDays: parseInt(document.getElementById('configResendDays').value) || 5,
+                accumulateMonthlyRent: document.getElementById('configAccumulateToggle').classList.contains('active'),
+                reminderDaysBefore: parseInt(document.getElementById('configReminderDays').value)
+            };
+            if (isNaN(novos.reminderDaysBefore)) novos.reminderDaysBefore = 3;
+            confirmarAlteracoes('⚠️ Confirmar configurações', [
+                { rotulo: 'Juros por dia (%)', antes: config.dailyRate, depois: novos.dailyRate },
+                { rotulo: 'Juros máximo (%)', antes: config.maxRate, depois: novos.maxRate },
+                { rotulo: 'Aluguel padrão (R$)', antes: config.defaultRent, depois: novos.defaultRent },
+                { rotulo: 'Dia do vencimento', antes: config.dueDay, depois: novos.dueDay },
+                { rotulo: 'Recobrar após (dias)', antes: config.resendDays || 5, depois: novos.resendDays },
+                { rotulo: 'Acumular aluguel mensal', antes: config.accumulateMonthlyRent !== false ? 'Sim' : 'Não', depois: novos.accumulateMonthlyRent ? 'Sim' : 'Não' },
+                { rotulo: 'Avisar antes (dias)', antes: config.reminderDaysBefore != null ? config.reminderDaysBefore : 3, depois: novos.reminderDaysBefore }
+            ], function() {
+                Object.assign(config, novos);
+                saveData();
+                closeConfigModal();
+                showNotification('success', 'Configurações Salvas', 'Alterações aplicadas!');
+                checkLatePayments();
+            }, function() { closeConfigModal(); });
         }
         
         function toggleEdit(id) {
@@ -7132,20 +7240,29 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function saveTenant(id) {
             const tenant = tenants.find(t => t.id === id);
-            tenant.name = document.getElementById(`name${id}`).value;
-            tenant.rent = parseFloat(document.getElementById(`rent${id}`).value) || 0;
-            tenant.dueDate = document.getElementById(`date${id}`).value;
-            tenant.phone = document.getElementById(`phone${id}`).value;
-            
-            const calc = calculateInterest(tenant);
-            tenant.totalAmount = calc.total;
-            tenant.interestAmount = calc.interest;
-            tenant.lateDays = calc.days;
-            
-            saveData();
-            renderTenants();
-            toggleEdit(id);
-            showNotification('success', 'Sucesso!', 'Dados atualizados');
+            if (!tenant) return;
+            var novoNome = document.getElementById(`name${id}`).value.trim();
+            var novoAluguel = parseFloat(document.getElementById(`rent${id}`).value) || 0;
+            var novoVencimento = document.getElementById(`date${id}`).value;
+            var novoTelefone = document.getElementById(`phone${id}`).value.trim();
+            confirmarAlteracoes('⚠️ Confirmar inquilino', [
+                { rotulo: 'Nome', antes: tenant.name, depois: novoNome },
+                { rotulo: 'Aluguel (R$)', antes: tenant.rent, depois: novoAluguel },
+                { rotulo: 'Vencimento', antes: tenant.dueDate, depois: novoVencimento },
+                { rotulo: 'Telefone/WhatsApp', antes: tenant.phone, depois: novoTelefone }
+            ], function() {
+                tenant.name = novoNome;
+                tenant.rent = novoAluguel;
+                tenant.dueDate = novoVencimento;
+                tenant.phone = novoTelefone;
+                const calc = calculateInterest(tenant);
+                tenant.totalAmount = calc.total;
+                tenant.interestAmount = calc.interest;
+                tenant.lateDays = calc.days;
+                saveData();
+                renderTenants();
+                showNotification('success', 'Sucesso!', 'Dados atualizados');
+            }, function() { toggleEdit(id); });
         }
         
         // Marcar como pago com registro no histórico (um registro por mês realmente devido)
@@ -7345,6 +7462,13 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function markAsPending(id) {
             const tenant = tenants.find(t => t.id === id);
+            if (!tenant) return;
+            showConfirm('⏳ Marcar como pendente?', 'Marcar ' + tenant.name + ' como PENDENTE?\n\nA data de pagamento atual será apagada.', function() {
+                marcarPendenteConfirmado(id);
+            });
+        }
+        function marcarPendenteConfirmado(id) {
+            const tenant = tenants.find(t => t.id === id);
             tenant.status = 'pending';
             tenant.paidDate = null;
             
@@ -7397,6 +7521,19 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const name = document.getElementById('globalName').value;
             const rent = document.getElementById('globalRent').value;
             const date = document.getElementById('globalDueDate').value;
+            if (!name && !rent && !date) {
+                showNotification('warning', 'Nada para aplicar', 'Preencha nome, aluguel ou vencimento primeiro');
+                return;
+            }
+            var resumoMassa = [];
+            if (name) resumoMassa.push('nome de todos');
+            if (rent) resumoMassa.push('aluguel de todos para R$ ' + rent);
+            if (date) resumoMassa.push('vencimento de todos para ' + date);
+            showConfirm('⚠️ Aplicar a todos?', 'Alterar ' + resumoMassa.join(', ') + ' (' + tenants.length + ' inquilinos)?\n\nIsso muda os dados atuais de todo mundo.', function() {
+                aplicarATodosConfirmado(name, rent, date);
+            });
+        }
+        function aplicarATodosConfirmado(name, rent, date) {
             
             tenants.forEach((tenant, index) => {
                 if (name) tenant.name = name + ' ' + (index + 1);
@@ -7415,6 +7552,12 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         
         function markAllPaid() {
+            var ativos = tenants.filter(function(t) { return !isCasaVazia(t); }).length;
+            showConfirm('✓ Todos pagos?', 'Marcar ' + ativos + ' inquilino(s) como PAGOS?\n\nIsso altera o status e as datas de todo mundo de uma vez.', function() {
+                markAllPaidConfirmado();
+            });
+        }
+        function markAllPaidConfirmado() {
             const today = new Date();
             const todayStr = today.toISOString().split('T')[0];
             
@@ -7452,6 +7595,12 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         
         function markAllPending() {
+            var ativos = tenants.filter(function(t) { return !isCasaVazia(t); }).length;
+            showConfirm('⏳ Todos pendentes?', 'Marcar ' + ativos + ' inquilino(s) como PENDENTES?\n\nIsso altera o status e as datas de todo mundo de uma vez.', function() {
+                markAllPendingConfirmado();
+            });
+        }
+        function markAllPendingConfirmado() {
             tenants.forEach(t => {
                 if (isCasaVazia(t)) return;
                 t.status = 'pending';
@@ -7524,6 +7673,18 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             showNotification('success', 'Backup Criado!', 'Dados exportados com sucesso');
         }
         
+        function aplicarImportacao(data) {
+                        tenants = data.tenants;
+                        if (data.config) config = {...config, ...data.config};
+                        if (data.monthlyHistory) monthlyHistory = data.monthlyHistory;
+                        if (data.utilityConfig) utilityConfig = {...utilityConfig, ...data.utilityConfig};
+                        if (data.fotosInquilinos && typeof data.fotosInquilinos === 'object') { fotosInquilinos = data.fotosInquilinos; salvarFotosInquilinos(); }
+                        saveData();
+                        updateUtilityDisplays();
+                        renderTenants();
+                        showNotification('success', 'Restaurado!', 'Backup importado com sucesso');
+        }
+        
         // Importar incluindo histórico
         function importData() {
             const input = document.createElement('input');
@@ -7536,15 +7697,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     try {
                         const data = JSON.parse(event.target.result);
                         if (data.tenants && Array.isArray(data.tenants)) {
-                            tenants = data.tenants;
-                            if (data.config) config = {...config, ...data.config};
-                            if (data.monthlyHistory) monthlyHistory = data.monthlyHistory;
-                            if (data.utilityConfig) utilityConfig = {...utilityConfig, ...data.utilityConfig};
-                            if (data.fotosInquilinos && typeof data.fotosInquilinos === 'object') { fotosInquilinos = data.fotosInquilinos; salvarFotosInquilinos(); }
-                            saveData();
-                            updateUtilityDisplays();
-                            renderTenants();
-                            showNotification('success', 'Restaurado!', 'Backup importado com sucesso');
+                            showConfirm('📤 Importar backup?', 'Este arquivo tem ' + data.tenants.length + ' inquilino(s).\n\nImportar vai SUBSTITUIR os dados atuais (inquilinos, histórico, contas de utilidades e fotos do arquivo). Tem certeza?', function() {
+                                aplicarImportacao(data);
+                            });
                         } else {
                             throw new Error('Formato inválido');
                         }
