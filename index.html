@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-atrasado-sync -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-data-certa -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -3871,7 +3871,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 id: i + 1,
                 name: `Inquilino ${i + 1}`,
                 rent: config.defaultRent,
-                dueDate: dueDate.toISOString().split('T')[0],
+                dueDate: dataParaISO(dueDate),
                 status: 'pending',
                 phone: '',
                 paidDate: null,
@@ -4649,11 +4649,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         function calculateInterest(tenant) {
             if (tenant.status === 'paid') return { days: 0, interest: 0, total: parseFloat(tenant.rent), monthsOwed: 1, baseAmount: parseFloat(tenant.rent) };
             
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const due = new Date(tenant.dueDate);
-            due.setHours(0, 0, 0, 0);
-            
+            const today = hojeBrasilia();
+            const due = parseDataLocal(tenant.dueDate) || today;
+
             const diffTime = today - due;
             const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
             
@@ -4725,11 +4723,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         // calculateInterest() aplica (que zera para "pago" e para quem está em dia).
         // Positivo = já passou do vencimento • 0 = vence hoje • Negativo = ainda faltam dias
         function getRawDueDiffDays(dueDateStr) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const due = new Date(dueDateStr);
-            due.setHours(0, 0, 0, 0);
-            return Math.ceil((today - due) / (1000 * 60 * 60 * 24));
+            const today = hojeBrasilia();
+            const due = parseDataLocal(dueDateStr) || today;
+            return Math.round((today - due) / 86400000);
         }
 
         // Caixa "Prazo e Valor do Dia": relógio ao vivo + dias até vencer/vencimento + valor do dia.
@@ -4819,8 +4815,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const monthsOwed = calc.monthsOwed || 1;
             const rent = parseFloat(tenant.rent);
             const dailyRent = calculateDailyRent(rent);
-            const today = new Date(todayStr);
-            today.setHours(0, 0, 0, 0);
+            const today = parseDataLocal(todayStr) || hojeBrasilia();
             const entries = {};
 
             for (let i = 0; i < monthsOwed; i++) {
@@ -4828,9 +4823,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 const monthKey = monthDueDateStr.slice(0, 7);
                 const isLastMonth = i === monthsOwed - 1;
 
-                const dueDateObj = new Date(monthDueDateStr);
-                dueDateObj.setHours(0, 0, 0, 0);
-                const diffDays = Math.max(0, Math.ceil((today - dueDateObj) / (1000 * 60 * 60 * 24)));
+                const dueDateObj = parseDataLocal(monthDueDateStr) || today;
+                const diffDays = Math.max(0, Math.round((today - dueDateObj) / 86400000));
 
                 entries[monthKey] = {
                     tenantId: tenant.id,
@@ -4898,6 +4892,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         // mesmo calculateInterest dos cards, menos o já pago parcial. Pago e casa
         // vazia (inquilino saiu) ficam fora enquanto marcados.
         function getReceivableItems() {
+            atualizarStatusDerivados();
             return tenants
                 .filter(t => !isCasaVazia(t) && t.status !== 'paid')
                 .map(t => {
@@ -4929,6 +4924,10 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (!m) return null;
             return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
         }
+        function dataParaISO(d) {
+            return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        }
+        function hojeStrBrasilia() { return dataParaISO(hojeBrasilia()); }
         function hojeBrasilia() {
             try {
                 const partes = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
@@ -5174,11 +5173,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (!tenant.lastAutoMessageDate) {
                 return '📨 Pronta para enviar agora (1ª cobrança automática)';
             }
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const last = new Date(tenant.lastAutoMessageDate);
-            last.setHours(0, 0, 0, 0);
-            const diffDays = Math.floor((today - last) / (1000 * 60 * 60 * 24));
+            const today = hojeBrasilia();
+            const last = parseDataLocal(tenant.lastAutoMessageDate) || today;
+            const diffDays = Math.round((today - last) / 86400000);
             const remaining = resendDays - diffDays;
             if (remaining <= 0) {
                 return '📨 Pronta para reenviar agora';
@@ -5305,7 +5302,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const win = window.open(url, '_blank');
 
             // Registra a data do envio para controlar o reenvio a cada X dias
-            tenant.lastAutoMessageDate = new Date().toISOString().split('T')[0];
+            tenant.lastAutoMessageDate = hojeStrBrasilia();
             saveData();
             renderLateDetails();
 
@@ -5646,8 +5643,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         let pendingAutoSendIds = [];
 
         function checkAutoCharges() {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = hojeBrasilia();
             const resendDays = config.resendDays || 5;
 
             pendingAutoSendIds = tenants.filter(t => {
@@ -5657,9 +5653,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
                 if (!t.lastAutoMessageDate) return true;
 
-                const last = new Date(t.lastAutoMessageDate);
-                last.setHours(0, 0, 0, 0);
-                const diffDays = Math.floor((today - last) / (1000 * 60 * 60 * 24));
+                const last = parseDataLocal(t.lastAutoMessageDate) || today;
+                const diffDays = Math.round((today - last) / 86400000);
                 return diffDays >= resendDays;
             }).map(t => t.id);
 
@@ -5732,8 +5727,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             return mudou;
         }
         function checkLatePayments() {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
+            const today = hojeBrasilia();
             
             let hasChanges = false;
             let hasLate = false;
@@ -5751,7 +5745,6 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 }
 
                 if (tenant.status !== 'paid') {
-                    const due = new Date(tenant.dueDate);
                     const calc = calculateInterest(tenant);
                     
                     if (calc.days > 0) {
@@ -6212,7 +6205,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         
         function formatDate(dateString) {
             if (!dateString) return '-';
-            const date = new Date(dateString);
+            const date = parseDataLocal(dateString) || new Date(dateString);
             return date.toLocaleDateString('pt-BR', {
                 day: '2-digit',
                 month: '2-digit',
@@ -6240,6 +6233,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         
         function renderSummaryReport() {
+            atualizarStatusDerivados();
             const container = document.getElementById('summaryReport');
             const now = new Date();
             const generatedAt = now.toLocaleDateString('pt-BR') + ' às ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
@@ -6251,20 +6245,27 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
             // No mês atual: quanto já entrou, quanto falta e quanto era esperado
             const mesAtual = getCurrentMonthKey();
-            let totalRecebidoMes = 0, totalEsperadoMes = 0;
+            let totalRecebidoMes = 0, totalEsperadoMes = 0, recebidoDoEsperadoMes = 0;
             let perdaCasaVaziaMes = 0, qtdOcupadas = 0, qtdVazias = 0, totalAtrasado = 0, aguaAberta = 0, luzAberta = 0;
             tenants.forEach(function(t) {
                 const histMes = (monthlyHistory[t.id] && monthlyHistory[t.id][mesAtual]) || null;
-                totalRecebidoMes += (histMes && histMes.totalPaid) || 0;
                 if (isCasaVazia(t)) { qtdVazias++; perdaCasaVaziaMes += t.rent || 0; }
-                else { qtdOcupadas++; totalEsperadoMes += (histMes && histMes.rentAmount) || t.rent || 0; }
+                else {
+                    qtdOcupadas++;
+                    const esperadoT = (histMes && histMes.rentAmount) || t.rent || 0;
+                    totalEsperadoMes += esperadoT;
+                    // Casa vazia nao entra no recebido (historico velho dela
+                    // cobria quem nao pagou); juros nao contam como aluguel.
+                    totalRecebidoMes += (histMes && histMes.totalPaid) || 0;
+                    recebidoDoEsperadoMes += Math.min((histMes && histMes.totalPaid) || 0, esperadoT);
+                }
                 if (!isCasaVazia(t) && t.status === 'late') totalAtrasado += falta(t);
                 try { aguaAberta += resumoFaturas(t, 'agua').totalAberto || 0; } catch (e) {}
                 try { luzAberta += resumoFaturas(t, 'energia').totalAberto || 0; } catch (e) {}
             });
             const ocupacaoPct = tenants.length ? Math.round(qtdOcupadas / tenants.length * 100) : 0;
-            const recebidoPct = totalEsperadoMes > 0 ? Math.min(100, Math.round(totalRecebidoMes / totalEsperadoMes * 100)) : 0;
-            const totalFaltaMes = Math.max(0, totalEsperadoMes - totalRecebidoMes);
+            const recebidoPct = totalEsperadoMes > 0 ? Math.min(100, Math.round(recebidoDoEsperadoMes / totalEsperadoMes * 100)) : 0;
+            const totalFaltaMes = Math.max(0, totalEsperadoMes - recebidoDoEsperadoMes);
             
             let rows = '';
             tenants.forEach(t => {
@@ -6689,7 +6690,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 entry.hasLatePayment = (entry.lateDays || 0) > 0;
             } else {
                 entry.status = 'paid';
-                entry.paidDate = new Date().toISOString().split('T')[0];
+                entry.paidDate = hojeStrBrasilia();
                 entry.totalPaid = entry.rentAmount || 0;
                 entry.hasLatePayment = (entry.lateDays || 0) > 0;
             }
@@ -6730,7 +6731,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const today = new Date();
             const dueDate = new Date(today.getFullYear(), today.getMonth(), config.dueDay);
             if (dueDate < today) dueDate.setMonth(dueDate.getMonth() + 1);
-            document.getElementById('newTenantDate').value = dueDate.toISOString().split('T')[0];
+            document.getElementById('newTenantDate').value = dataParaISO(dueDate);
             
             document.getElementById('newTenantPhone').value = '';
             document.getElementById('addModal').classList.add('show');
@@ -7045,7 +7046,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         id: i,
                         name: `Inquilino ${i}`,
                         rent: config.defaultRent,
-                        dueDate: dueDate.toISOString().split('T')[0],
+                        dueDate: dataParaISO(dueDate),
                         status: 'pending',
                         phone: '',
                         paidDate: null,
@@ -7340,7 +7341,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         function markAsPaid(id, totalPaidOverride, calcOverride) {
             const tenant = tenants.find(t => t.id === id);
             const today = new Date();
-            const todayStr = today.toISOString().split('T')[0];
+            const todayStr = hojeStrBrasilia();
             
             // Calcular dias de atraso, quantos meses estão realmente em aberto e valor total (com juros)
             const calcBeforePaid = calcOverride || calculateInterest(tenant);
@@ -7442,11 +7443,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
         // ===== LEMBRETE ANTES DO VENCIMENTO (evita que o inquilino atrase) =====
         function daysUntilDue(tenant) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            const due = new Date(tenant.dueDate);
-            due.setHours(0, 0, 0, 0);
-            return Math.ceil((due - today) / (1000 * 60 * 60 * 24));
+            const today = hojeBrasilia();
+            const due = parseDataLocal(tenant.dueDate) || today;
+            return Math.round((due - today) / 86400000);
         }
 
         function buildReminderMessage(tenant, daysLeft) {
@@ -7555,11 +7554,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 const existing = monthlyHistory[id][monthKey];
                 if (existing && existing.status === 'paid') continue;
                 
-                const dueDateObj = new Date(monthDueDateStr);
-                dueDateObj.setHours(0, 0, 0, 0);
-                const todayObj = new Date();
-                todayObj.setHours(0, 0, 0, 0);
-                const diffDays = Math.max(0, Math.ceil((todayObj - dueDateObj) / (1000 * 60 * 60 * 24)));
+                const dueDateObj = parseDataLocal(monthDueDateStr) || hojeBrasilia();
+                const todayObj = hojeBrasilia();
+                const diffDays = Math.max(0, Math.round((todayObj - dueDateObj) / 86400000));
                 
                 monthlyHistory[id][monthKey] = {
                     tenantId: id,
@@ -7626,7 +7623,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
         function markAllPaidConfirmado() {
             const today = new Date();
-            const todayStr = today.toISOString().split('T')[0];
+            const todayStr = hojeStrBrasilia();
             
             tenants.forEach(t => {
                 if (isCasaVazia(t)) return;
@@ -7732,7 +7729,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             const url = URL.createObjectURL(dataBlob);
             const link = document.createElement('a');
             
-            const date = new Date().toISOString().split('T')[0];
+            const date = hojeStrBrasilia();
             link.href = url;
             link.download = `backup_aluguel_${date}.json`;
             link.click();
