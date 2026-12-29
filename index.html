@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-28-confirmar-excluir-alterar -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-fechamento-ordenacao -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -458,6 +458,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             border-color: #0ea5e9;
         }
 
+        .tenant-sort-bar { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-weight:700; color:var(--dark); }
+        .tenant-sort-bar select { flex:1; min-height:44px; border-radius:12px; border:2px solid #e2e8f0; padding:8px 10px; font-size:1rem; background:#fff; }
         .stats-bar {
             display: grid;
             grid-template-columns: repeat(2, 1fr);
@@ -2567,6 +2569,17 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             <button type="button" class="tenant-search-clear" id="tenantSearchClear" onclick="searchTenants('')" style="display:none;">×</button>
         </div>
 
+        <div class="tenant-sort-bar">
+            <label for="tenantSortSelect">↕️ Ordenar</label>
+            <select id="tenantSortSelect" onchange="sortTenants(this.value)">
+                <option value="padrao">Como está</option>
+                <option value="atraso">Maior atraso primeiro</option>
+                <option value="vencimento">Vencimento mais perto</option>
+                <option value="nome">Nome (A–Z)</option>
+                <option value="casa">Nº da casa</option>
+            </select>
+        </div>
+
         <div class="stats-bar">
             <div class="stat-card active-filter" id="statCardAll" onclick="filterTenants('all')">
                 <div class="stat-number" id="totalTenants" style="color: var(--purple);">0</div>
@@ -3535,6 +3548,17 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
         // ===== BUSCA DE INQUILINOS (nome, casa ou UC de água/energia) =====
         let tenantSearchQuery = '';
+        let tenantSortMode = 'padrao';
+        function sortTenants(mode) { tenantSortMode = mode || 'padrao'; renderTenants(); }
+        function ordenarInquilinos(lista) {
+            const arr = lista.slice();
+            const casa = t => { const n = parseInt(t.waterApartment || t.energyApartment || t.id, 10); return isNaN(n) ? 9999 : n; };
+            if (tenantSortMode === 'nome') arr.sort((a,b) => String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));
+            else if (tenantSortMode === 'casa') arr.sort((a,b) => casa(a)-casa(b) || String(a.name||'').localeCompare(String(b.name||''),'pt-BR'));
+            else if (tenantSortMode === 'vencimento') arr.sort((a,b) => (isCasaVazia(a)-isCasaVazia(b)) || String(a.dueDate||'9999').localeCompare(String(b.dueDate||'9999')));
+            else if (tenantSortMode === 'atraso') arr.sort((a,b) => (isCasaVazia(a)-isCasaVazia(b)) || (calculateInterest(b).days-calculateInterest(a).days) || String(a.dueDate||'9999').localeCompare(String(b.dueDate||'9999')));
+            return arr;
+        }
         function searchTenants(value) {
             tenantSearchQuery = (value || '').trim().toLowerCase();
             const clearBtn = document.getElementById('tenantSearchClear');
@@ -5786,7 +5810,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     ? tenants.filter(t => isCasaVazia(t))
                     : tenants.filter(t => !isCasaVazia(t) && t.status === tenantStatusFilter);
 
-            const filteredTenants = statusFiltered.filter(tenantMatchesSearch);
+            const filteredTenants = ordenarInquilinos(statusFiltered.filter(tenantMatchesSearch));
 
             if (filteredTenants.length === 0) {
                 const filterLabel = {
@@ -6201,11 +6225,18 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             // No mês atual: quanto já entrou, quanto falta e quanto era esperado
             const mesAtual = getCurrentMonthKey();
             let totalRecebidoMes = 0, totalEsperadoMes = 0;
+            let perdaCasaVaziaMes = 0, qtdOcupadas = 0, qtdVazias = 0, totalAtrasado = 0, aguaAberta = 0, luzAberta = 0;
             tenants.forEach(function(t) {
                 const histMes = (monthlyHistory[t.id] && monthlyHistory[t.id][mesAtual]) || null;
                 totalRecebidoMes += (histMes && histMes.totalPaid) || 0;
-                totalEsperadoMes += (histMes && histMes.rentAmount) || t.rent || 0;
+                if (isCasaVazia(t)) { qtdVazias++; perdaCasaVaziaMes += t.rent || 0; }
+                else { qtdOcupadas++; totalEsperadoMes += (histMes && histMes.rentAmount) || t.rent || 0; }
+                if (!isCasaVazia(t) && t.status === 'late') totalAtrasado += falta(t);
+                try { aguaAberta += resumoFaturas(t, 'agua').totalAberto || 0; } catch (e) {}
+                try { luzAberta += resumoFaturas(t, 'energia').totalAberto || 0; } catch (e) {}
             });
+            const ocupacaoPct = tenants.length ? Math.round(qtdOcupadas / tenants.length * 100) : 0;
+            const recebidoPct = totalEsperadoMes > 0 ? Math.min(100, Math.round(totalRecebidoMes / totalEsperadoMes * 100)) : 0;
             const totalFaltaMes = Math.max(0, totalEsperadoMes - totalRecebidoMes);
             
             let rows = '';
@@ -6258,8 +6289,17 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     </div>
                     <div class="stotal-box">
                         <div class="stotal-num">${formatMoney(totalEsperadoMes)}</div>
-                        <div class="stotal-label">Esperado no mês</div>
+                        <div class="stotal-label">Esperado no mês (ocupadas)</div>
                     </div>
+                </div>
+                <div style="margin: 14px 0 4px; font-weight: 800; color: var(--dark); font-size: 1rem;">🧾 Fechamento — ocupação e contas</div>
+                <div class="summary-totals">
+                    <div class="stotal-box"><div class="stotal-num">${ocupacaoPct}%</div><div class="stotal-label">Ocupação (${qtdOcupadas} de ${tenants.length})</div></div>
+                    <div class="stotal-box"><div class="stotal-num" style="color: var(--success);">${recebidoPct}%</div><div class="stotal-label">Do esperado já recebido</div></div>
+                    <div class="stotal-box"><div class="stotal-num" style="color: var(--danger);">${formatMoney(totalAtrasado)}</div><div class="stotal-label">Em atraso (com juros)</div></div>
+                    <div class="stotal-box"><div class="stotal-num">${formatMoney(perdaCasaVaziaMes)}</div><div class="stotal-label">Casa vazia/mês (${qtdVazias})</div></div>
+                    <div class="stotal-box"><div class="stotal-num">${formatMoney(aguaAberta)}</div><div class="stotal-label">💧 Água em aberto</div></div>
+                    <div class="stotal-box"><div class="stotal-num">${formatMoney(luzAberta)}</div><div class="stotal-label">⚡ Luz em aberto</div></div>
                 </div>
                 <div class="summary-table-wrap">
                     <table class="summary-table">
