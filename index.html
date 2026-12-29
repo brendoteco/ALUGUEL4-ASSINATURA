@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-sem-piscar -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-atrasado-sync -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -5042,6 +5042,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         }
 
         function updateStats() {
+            atualizarStatusDerivados();
             const ocupados = tenants.filter(t => !isCasaVazia(t));
             const paid = ocupados.filter(t => t.status === 'paid').length;
             const pending = ocupados.filter(t => t.status === 'pending').length;
@@ -5717,6 +5718,19 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             }, ids.length * 400 + 300);
         }
         
+        // Status derivado da data: vencido e não pago é atrasado mesmo se a
+        // nuvem/outro celular gravou 'pending' (ex.: venceu ontem).
+        function atualizarStatusDerivados() {
+            let mudou = false;
+            tenants.forEach(t => {
+                if (isCasaVazia(t) || t.status === 'paid') return;
+                const calc = calculateInterest(t);
+                const novo = calc.days > 0 ? 'late' : 'pending';
+                if (t.status !== novo) { t.status = novo; mudou = true; }
+                t.lateDays = calc.days; t.interestAmount = calc.interest; t.totalAmount = calc.total;
+            });
+            return mudou;
+        }
         function checkLatePayments() {
             const today = new Date();
             today.setHours(0, 0, 0, 0);
@@ -5790,6 +5804,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
 
         let _renderTenantsAssinatura = '';
         function renderTenants() {
+            atualizarStatusDerivados();
             const grid = document.getElementById('tenantsGrid');
             // Sem piscar: sincronização/relógio chamam render sem mudança
             // real; redesenhar tudo (innerHTML='') reiniciava a animação
