@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-data-certa -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-atraso-1x-dia -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -5726,11 +5726,29 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             });
             return mudou;
         }
+
+        // Aviso de atraso: no máximo 1 vez por inquilino/vencimento por dia
+        // neste aparelho. Sem isto, cada sincronização que trazia o status
+        // 'pending' da nuvem re-detectava o atraso e avisava/vibrava de novo.
+        function avisarAtrasosDoDia(atrasados) {
+            if (!atrasados.length) return;
+            const hoje = hojeStrBrasilia();
+            let avisados = {};
+            try { avisados = JSON.parse(localStorage.getItem('aluguel4AtrasoAvisado') || '{}') || {}; } catch (e) { avisados = {}; }
+            const novos = atrasados.filter(t => avisados[t.id + '|' + t.dueDate] !== hoje);
+            if (!novos.length) return;
+            novos.forEach(t => { avisados[t.id + '|' + t.dueDate] = hoje; });
+            Object.keys(avisados).forEach(k => { if (avisados[k] !== hoje) delete avisados[k]; });
+            try { localStorage.setItem('aluguel4AtrasoAvisado', JSON.stringify(avisados)); } catch (e) {}
+            showNotification('warning', 'Atraso Detectado!',
+                novos.length === 1 ? novos[0].name + ' — juros calculados automaticamente'
+                                   : novos.length + ' inquilinos atrasados — juros calculados automaticamente');
+        }
         function checkLatePayments() {
             const today = hojeBrasilia();
             
             let hasChanges = false;
-            let hasLate = false;
+            const atrasados = [];
             
             tenants.forEach(tenant => {
                 if (isCasaVazia(tenant)) return; // saiu: não muda status nem gera cobrança
@@ -5755,7 +5773,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                         tenant.lateDays = calc.days;
                         tenant.interestAmount = calc.interest;
                         tenant.totalAmount = calc.total;
-                        hasLate = true;
+                        atrasados.push(tenant);
                     } else {
                         tenant.lateDays = 0;
                         tenant.interestAmount = 0;
@@ -5767,10 +5785,8 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             if (hasChanges) {
                 saveData();
                 renderTenants();
-                if (hasLate) {
-                    showNotification('warning', 'Atraso Detectado!', 'Juros calculados automaticamente');
-                }
             }
+            avisarAtrasosDoDia(atrasados);
             
             updateStats();
             checkAutoCharges();
