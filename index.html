@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-fechamento-ordenacao -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-sem-piscar -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -5788,8 +5788,20 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             renderTenants();
         }
 
+        let _renderTenantsAssinatura = '';
         function renderTenants() {
             const grid = document.getElementById('tenantsGrid');
+            // Sem piscar: sincronização/relógio chamam render sem mudança
+            // real; redesenhar tudo (innerHTML='') reiniciava a animação
+            // dos cards e a tela piscava. Só redesenha se algo mudou.
+            try {
+                const assinatura = hashSync({ t: tenants, c: config, u: utilityConfig,
+                    f: tenantStatusFilter, q: tenantSearchQuery, o: tenantSortMode,
+                    a: !!isAdmin, dia: new Date().toDateString(),
+                    fotos: hashSync(fotosInquilinos || {}) });
+                if (assinatura === _renderTenantsAssinatura && grid.children.length) { updateStats(); return; }
+                _renderTenantsAssinatura = assinatura;
+            } catch (e) {}
             grid.innerHTML = '';
             
             if (tenants.length === 0) {
