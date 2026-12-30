@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-29-atraso-1x-dia -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-30-lista-mes -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -2560,6 +2560,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         <button class="summary-btn" onclick="openSummaryModal()">
             📋 Resumo Completo / Baixar PDF
         </button>
+        <button class="summary-btn" onclick="openListaMesModal()">
+            📋 Lista do mês — pagos, pendentes e atrasados
+        </button>
         
         <div class="tenant-search-bar">
             <span class="tenant-search-icon">🔍</span>
@@ -2719,6 +2722,22 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         </div>
     </div>
     
+    <div class="summary-modal" id="listaMesModal">
+        <div class="modal-content">
+            <div class="modal-header no-print">
+                <h3>📋 Lista do mês</h3>
+                <button class="close-btn" onclick="closeListaMesModal()">✕</button>
+            </div>
+            <div class="btn-grid no-print" style="margin-bottom: 16px; grid-template-columns: 1fr 2fr 1fr;">
+                <button class="btn btn-secondary" onclick="mudarMesLista(-1)">‹ Mês anterior</button>
+                <button class="btn btn-primary" onclick="copiarListaMes()">📋 Copiar lista</button>
+                <button class="btn btn-secondary" onclick="mudarMesLista(1)">Próximo mês ›</button>
+            </div>
+            <div id="listaMesContent"></div>
+            <button class="btn btn-secondary no-print" style="width:100%; margin-top:14px; padding:14px;" onclick="closeListaMesModal()">Fechar</button>
+        </div>
+    </div>
+
     <div class="confirm-modal" id="confirmModal">
         <div class="modal-box">
             <h3 id="confirmTitle">⚠️ Confirmação</h3>
@@ -6229,6 +6248,166 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             });
         }
         
+
+        // ===== LISTA DO MÊS: pagos, pendentes e atrasados especificados =====
+        // Pago do mês vem do histórico mensal (quem pagou o mês e já está com
+        // vencimento no mês seguinte continua em Pagos). Pendente/atrasado vem
+        // do vencimento em aberto daquele mês, com status derivado da data.
+        let listaMesAtual = null;
+        function classificarListaMes(mesKey) {
+            atualizarStatusDerivados();
+            const hoje = hojeBrasilia();
+            const mesCorrente = dataParaISO(hoje).slice(0, 7);
+            const grupos = { pagos: [], pendentes: [], atrasados: [], vazias: [], semRegistro: [] };
+            tenants.forEach(function(t) {
+                const casa = t.waterApartment || t.energyApartment || '';
+                if (isCasaVazia(t)) { grupos.vazias.push({ nome: t.name, casa: casa, aluguel: t.rent || 0 }); return; }
+                const hist = (monthlyHistory[t.id] && monthlyHistory[t.id][mesKey]) || null;
+                const vencMes = String(t.dueDate || '').slice(0, 7);
+                if (hist && hist.status === 'paid') {
+                    grupos.pagos.push({ nome: t.name, casa: casa, aluguel: hist.rentAmount || t.rent || 0,
+                        vencimento: hist.dueDate || '', pagoEm: hist.paidDate || '',
+                        totalPago: (hist.totalPaid != null ? hist.totalPaid : (hist.rentAmount || t.rent || 0)),
+                        diasAtraso: hist.lateDays || 0 });
+                    return;
+                }
+                if (vencMes === mesKey && t.status !== 'paid') {
+                    const calc = calculateInterest(t);
+                    const jaPago = t.partialPaid || 0;
+                    const item = { nome: t.name, casa: casa, aluguel: t.rent || 0, vencimento: t.dueDate,
+                        juros: calc.interest || 0, jaPago: jaPago, meses: calc.monthsOwed || 1,
+                        falta: Math.max(0, calc.total - jaPago), dias: calc.days || 0 };
+                    grupos[calc.days > 0 ? 'atrasados' : 'pendentes'].push(item);
+                    return;
+                }
+                if (hist && hist.status !== 'paid') {
+                    const venc = parseDataLocal(hist.dueDate);
+                    const dias = venc ? Math.round((hoje - venc) / 86400000) : 0;
+                    const item = { nome: t.name, casa: casa, aluguel: hist.rentAmount || t.rent || 0,
+                        vencimento: hist.dueDate || '', juros: 0, jaPago: hist.totalPaid || 0, meses: 1,
+                        falta: Math.max(0, (hist.rentAmount || t.rent || 0) - (hist.totalPaid || 0)),
+                        dias: Math.max(0, dias) };
+                    grupos[dias > 0 && mesKey <= mesCorrente ? 'atrasados' : 'pendentes'].push(item);
+                    return;
+                }
+                if (vencMes === mesKey && t.status === 'paid') {
+                    grupos.pagos.push({ nome: t.name, casa: casa, aluguel: t.rent || 0, vencimento: t.dueDate,
+                        pagoEm: t.paidDate || '', totalPago: t.rent || 0, diasAtraso: 0 });
+                    return;
+                }
+                if (mesKey === mesCorrente && t.status === 'paid' && String(t.paidDate || '').slice(0, 7) === mesKey) {
+                    grupos.pagos.push({ nome: t.name, casa: casa, aluguel: t.rent || 0, vencimento: t.dueDate,
+                        pagoEm: t.paidDate || '', totalPago: t.rent || 0, diasAtraso: 0 });
+                    return;
+                }
+                grupos.semRegistro.push({ nome: t.name, casa: casa, aluguel: t.rent || 0, vencimento: t.dueDate || '' });
+            });
+            Object.keys(grupos).forEach(function(k) {
+                grupos[k].sort(function(a, b) {
+                    return String(a.vencimento || '9999').localeCompare(String(b.vencimento || '9999'))
+                        || String(a.nome).localeCompare(String(b.nome));
+                });
+            });
+            return grupos;
+        }
+        function linhaListaMes(item, grupo) {
+            const casa = item.casa ? ' • Casa ' + escapeHtmlAluguel(item.casa) : '';
+            let detalhe = '';
+            if (grupo === 'pagos') {
+                detalhe = 'Aluguel ' + formatMoney(item.aluguel) + ' • Venceu ' + formatDate(item.vencimento)
+                    + ' • Pagou ' + (item.pagoEm ? formatDate(item.pagoEm) : '—') + ' • Total pago ' + formatMoney(item.totalPago)
+                    + (item.diasAtraso > 0 ? ' • ' + item.diasAtraso + (item.diasAtraso === 1 ? ' dia' : ' dias') + ' de atraso' : ' • Em dia');
+            } else if (grupo === 'atrasados') {
+                detalhe = 'Aluguel ' + formatMoney(item.aluguel) + (item.meses > 1 ? ' × ' + item.meses + ' meses' : '')
+                    + ' • Venceu ' + formatDate(item.vencimento) + ' • ' + item.dias + (item.dias === 1 ? ' dia' : ' dias') + ' de atraso'
+                    + ' • Juros ' + formatMoney(item.juros)
+                    + (item.jaPago > 0 ? ' • Já pagou ' + formatMoney(item.jaPago) : '')
+                    + ' • Falta ' + formatMoney(item.falta);
+            } else if (grupo === 'pendentes') {
+                const venc = parseDataLocal(item.vencimento);
+                const faltam = venc ? Math.round((venc - hojeBrasilia()) / 86400000) : null;
+                detalhe = 'Aluguel ' + formatMoney(item.aluguel) + ' • Vence ' + formatDate(item.vencimento)
+                    + (faltam === 0 ? ' • Vence hoje' : faltam === 1 ? ' • Vence amanhã' : faltam > 1 ? ' • Faltam ' + faltam + ' dias' : '')
+                    + (item.jaPago > 0 ? ' • Já pagou ' + formatMoney(item.jaPago) : '')
+                    + ' • Falta ' + formatMoney(item.falta);
+            } else if (grupo === 'vazias') {
+                detalhe = 'Aluguel era ' + formatMoney(item.aluguel) + ' • Sem cobrança enquanto vazia';
+            } else {
+                detalhe = 'Sem registro neste mês • Vencimento atual ' + formatDate(item.vencimento);
+            }
+            return '<div style="padding:10px 12px; border:1px solid #e2e8f0; border-radius:10px; margin-bottom:8px; background:#fff;">'
+                + '<div style="font-weight:800; color:var(--dark);">' + escapeHtmlAluguel(item.nome) + casa + '</div>'
+                + '<div style="font-size:0.9rem; color:#475569; margin-top:2px;">' + detalhe + '</div></div>';
+        }
+        function secaoListaMes(titulo, itens, grupo, total, rotuloTotal) {
+            let html = '<div style="margin:16px 0 8px; font-weight:800; font-size:1.05rem; color:var(--dark);">'
+                + titulo + ' (' + itens.length + ')'
+                + (total != null ? ' — ' + rotuloTotal + ' ' + formatMoney(total) : '') + '</div>';
+            html += itens.length ? itens.map(function(i) { return linhaListaMes(i, grupo); }).join('')
+                : '<div style="color:#64748b; padding:4px 2px 8px;">Ninguém nesta lista.</div>';
+            return html;
+        }
+        function renderListaMes() {
+            const mesKey = listaMesAtual || getCurrentMonthKey();
+            const g = classificarListaMes(mesKey);
+            const soma = function(itens, campo) { return itens.reduce(function(s, i) { return s + (i[campo] || 0); }, 0); };
+            const nomeMes = getMonthName(mesKey);
+            document.getElementById('listaMesContent').innerHTML =
+                '<div style="text-align:center; font-weight:800; font-size:1.2rem; color:var(--dark); text-transform:capitalize;">' + escapeHtmlAluguel(nomeMes) + '</div>'
+                + secaoListaMes('✅ Pagos', g.pagos, 'pagos', soma(g.pagos, 'totalPago'), 'recebido')
+                + secaoListaMes('⏳ Pendentes', g.pendentes, 'pendentes', soma(g.pendentes, 'falta'), 'a receber')
+                + secaoListaMes('🔴 Atrasados', g.atrasados, 'atrasados', soma(g.atrasados, 'falta'), 'devendo com juros')
+                + (g.vazias.length ? secaoListaMes('🚪 Casas vazias', g.vazias, 'vazias', soma(g.vazias, 'aluguel'), 'parado/mês') : '')
+                + (g.semRegistro.length ? secaoListaMes('❔ Sem registro no mês', g.semRegistro, 'semRegistro', null, '') : '');
+        }
+        function openListaMesModal() {
+            listaMesAtual = getCurrentMonthKey();
+            renderListaMes();
+            document.getElementById('listaMesModal').classList.add('show');
+        }
+        function closeListaMesModal() {
+            document.getElementById('listaMesModal').classList.remove('show');
+        }
+        function mudarMesLista(delta) {
+            const atual = listaMesAtual || getCurrentMonthKey();
+            const partes = atual.split('-').map(Number);
+            const d = new Date(partes[0], partes[1] - 1 + delta, 1);
+            listaMesAtual = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+            renderListaMes();
+        }
+        function copiarListaMes() {
+            const mesKey = listaMesAtual || getCurrentMonthKey();
+            const g = classificarListaMes(mesKey);
+            const soma = function(itens, campo) { return itens.reduce(function(s, i) { return s + (i[campo] || 0); }, 0); };
+            const linhas = ['📋 Lista do mês — ' + getMonthName(mesKey)];
+            const bloco = function(titulo, itens, total, rotulo, detalhe) {
+                linhas.push('', titulo + ' (' + itens.length + ') — ' + rotulo + ' ' + formatMoney(total));
+                itens.forEach(function(i) { linhas.push('• ' + i.nome + (i.casa ? ' (Casa ' + i.casa + ')' : '') + ' — ' + detalhe(i)); });
+                if (!itens.length) linhas.push('• Ninguém');
+            };
+            bloco('✅ Pagos', g.pagos, soma(g.pagos, 'totalPago'), 'recebido', function(i) {
+                return 'pagou ' + formatMoney(i.totalPago) + ' em ' + formatDate(i.pagoEm) + ' (venceu ' + formatDate(i.vencimento) + ')';
+            });
+            bloco('⏳ Pendentes', g.pendentes, soma(g.pendentes, 'falta'), 'a receber', function(i) {
+                return 'falta ' + formatMoney(i.falta) + ', vence ' + formatDate(i.vencimento);
+            });
+            bloco('🔴 Atrasados', g.atrasados, soma(g.atrasados, 'falta'), 'devendo com juros', function(i) {
+                return 'falta ' + formatMoney(i.falta) + ', venceu ' + formatDate(i.vencimento) + ' (' + i.dias + ' dias de atraso, juros ' + formatMoney(i.juros) + ')';
+            });
+            const texto = linhas.join('\n');
+            const done = function() { showNotification('success', 'Lista copiada', 'Cole no WhatsApp ou onde quiser'); };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(texto).then(done).catch(function() { copiarTextoFallback(texto); done(); });
+            } else { copiarTextoFallback(texto); done(); }
+        }
+        function copiarTextoFallback(texto) {
+            const ta = document.createElement('textarea');
+            ta.value = texto; ta.style.position = 'fixed'; ta.style.opacity = '0';
+            document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
         // ===== RESUMO COMPLETO / RELATÓRIO PARA IMPRESSÃO E PDF =====
         function getStatusLabel(status) {
             const labels = { paid: 'Pago', pending: 'Pendente', late: 'Atrasado', vacant: 'SAIU / CASA VAZIA' };
