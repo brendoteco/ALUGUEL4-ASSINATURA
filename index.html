@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-30-lista-mes -->
+<html lang="pt-BR"><!-- ALUGUEL4-ASSINATURA-VERSAO: 2026-12-31-falar-brendo -->
 <head>
 <script>/*GUARDIAO-V2-SILENCIOSO sistema=aluguel4-assinatura*/
 (function(){var SYS='aluguel4-assinatura',K='guardiao_'+SYS+'_',BASE='https://pizza-perfect-de5ba-default-rtdb.firebaseio.com/erros/'+SYS+'/';
@@ -2563,6 +2563,9 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
         <button class="summary-btn" onclick="openListaMesModal()">
             📋 Lista do mês — pagos, pendentes e atrasados
         </button>
+        <button class="summary-btn" style="background:#25D366;color:#fff;" onclick="falarComBrendo()">
+            💬 Falar com o Brendo — assinatura ou dúvida
+        </button>
         
         <div class="tenant-search-bar">
             <span class="tenant-search-icon">🔍</span>
@@ -2677,6 +2680,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                     <div class="control-title">💳 Assinatura</div>
                     <div style="font-size:0.85rem;color:rgba(255,255,255,0.85);line-height:1.6;" id="assinaturaAdminInfo">Carregando…</div>
                     <button class="btn btn-secondary" style="width:100%;margin-top:8px;" onclick="abrirGuiaAssinatura('trial')">❓ Ver guia inicial</button>
+                    <button class="btn" style="width:100%;margin-top:8px;background:#25D366;color:#fff;" onclick="falarComBrendo()">💬 Falar com o Brendo no WhatsApp</button>
                 </div>
             </div>
         </div>
@@ -2781,7 +2785,7 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
                 <button type="button" class="btn btn-primary" onclick="copiarPixAssinatura()">Copiar</button>
             </div>
             <div style="margin-top:12px;font-size:13px;">Seu código: <b id="assinaturaCodigo">------</b></div>
-            <button type="button" class="btn btn-primary" style="margin-top:10px;width:100%;" onclick="enviarCodigoWhatsApp()">📲 Enviar meu código ao Bruno no WhatsApp</button>
+            <button type="button" class="btn btn-primary" style="margin-top:10px;width:100%;" onclick="enviarCodigoWhatsApp()">💬 Falar com o Brendo no WhatsApp</button>
             <div style="margin-top:16px;border-top:1px solid #eee;padding-top:14px;text-align:left;">
                 <div style="font-size:13px;font-weight:700;margin-bottom:6px;">Já pagou? Liberação (só o Bruno)</div>
                 <p style="font-size:12px;color:#666;margin:0 0 8px;">Depois de confirmar o Pix no banco, o Bruno digita aqui o código do aparelho e a senha de liberação. O acesso volta por 30 dias.</p>
@@ -3795,9 +3799,14 @@ document.addEventListener('DOMContentLoaded',function(){enviarFila();
             try { await navigator.clipboard.writeText(PIX_COPIA_COLA_50); showNotification('success', 'Pix copiado', 'Código Pix copiado! Cola no app do banco.'); }
             catch (e) { showNotification('info', 'Pix', 'Copia o código na tela.'); }
         }
+        function falarComBrendo() {
+            let venc=''; try { venc=assinaturaVencimento().toLocaleDateString('pt-BR'); } catch(e) {}
+            const msg='Olá, Brendo! Uso o Aluguel Pro. Meu código é '+aaDeviceId()+(venc?(', vencimento '+venc):'')+'. Preciso de ajuda com a assinatura.';
+            window.open('https://wa.me/'+WHATS_BRUNO_LIBERACAO+'?text='+encodeURIComponent(msg),'_blank');
+        }
         function enviarCodigoWhatsApp() {
             const codigo = aaDeviceId();
-            const msg = 'Olá, Bruno! Meu código do app de aluguel é ' + codigo + '. Paguei R$ 50,00 no Pix, pode liberar meu acesso?';
+            const msg = 'Olá, Brendo! Meu código do app de aluguel é ' + codigo + '. Paguei R$ 50,00 no Pix, pode liberar meu acesso?';
             window.open('https://wa.me/' + WHATS_BRUNO_LIBERACAO + '?text=' + encodeURIComponent(msg), '_blank');
         }
         async function liberarAssinatura() {
